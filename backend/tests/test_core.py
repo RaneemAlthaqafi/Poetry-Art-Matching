@@ -41,3 +41,16 @@ def test_reading_to_text_skips_empty_fields():
 def test_diacritic_ratio():
     assert diacritic_ratio("وَلَيلٍ كَمَوجِ البَحرِ") > 0.45
     assert diacritic_ratio("وليل كموج البحر") == 0
+
+
+def test_segment_finds_pauses():
+    import numpy as np
+    from app.tts.gemini_tts import SAMPLE_RATE, segment
+    rng = np.random.default_rng(0)
+    speech = lambda s: rng.uniform(-0.5, 0.5, int(s * SAMPLE_RATE)).astype(np.float32)
+    quiet = lambda s: np.zeros(int(s * SAMPLE_RATE), dtype=np.float32)
+    audio = np.concatenate([quiet(0.3), speech(2), quiet(0.4), speech(1.5), quiet(0.2), speech(0.1),
+                            quiet(0.9), speech(2.5), quiet(0.3)])
+    # a short breath (0.2 s) inside the second piece must not be taken as a boundary
+    spans = segment(audio, ["صدر البيت الأول", "عجز البيت الأول", "صدر البيت الثاني"])
+    assert [round(a, 1) for a, _ in spans] == [0.3, 2.7, 5.4]

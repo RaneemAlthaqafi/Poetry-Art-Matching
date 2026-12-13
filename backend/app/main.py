@@ -149,16 +149,35 @@ class ReciteIn(BaseModel):
 
 @app.post("/api/recite")
 def recite(body: ReciteIn):
-    from .tts.recitation import get_reciter
     verses = body.verses or [[ln] for ln in (body.text or "").splitlines() if ln.strip()]
     verses = [v for v in verses if any(h.strip() for h in v)][:60]
     if not verses:
         raise HTTPException(400, {"code": "empty_poem", "message": "لا يوجد نص لإلقائه"})
+
+    if settings.tts_engine == "gemini":
+        from .tts.gemini_tts import TTSUnavailable, get_gemini_reciter
+        g = get_gemini_reciter()
+        if g.available:
+            mood, emotions = None, None
+            try:  # the reading the match already made (cached), so the voice carries the poem's feeling
+                from .matching.readings import poem_reading
+                r = poem_reading(_poem_text(verses, None))
+                mood, emotions = r.get("mood"), r.get("emotions")
+            except Exception as e:  # noqa: BLE001 - a missing mood only makes the note plainer
+                log.warning("no poem reading for recitation: %s", e)
+            try:
+                key, segs = g.recite(verses, body.speed, mood, emotions)
+                return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs],
+                        "engine": "gemini"}
+            except TTSUnavailable as e:
+                log.warning("Gemini TTS unavailable, using tiny-voca: %s", e)
+
+    from .tts.recitation import get_reciter
     try:
         key, segs = get_reciter().recite(verses, body.speed)
     except ValueError as e:
         raise HTTPException(400, {"code": "tts_failed", "message": str(e)})
-    return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs]}
+    return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs], "engine": "tiny-voca"}
 
 
 @app.get("/api/audio/{key}.wav")

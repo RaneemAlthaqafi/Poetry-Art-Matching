@@ -92,6 +92,15 @@ export class AmbienceSound {
     })
   }
 
+  setVolume(kind: Ambience, volume: number) {
+    const n = this.nodes.get(kind)
+    if (!n || !this.ctx) return
+    const t = this.ctx.currentTime
+    n.gain.gain.cancelScheduledValues(t)
+    n.gain.gain.setValueAtTime(n.gain.gain.value, t)
+    n.gain.gain.linearRampToValueAtTime(volume, t + 0.15)
+  }
+
   stop(kind: Ambience) {
     this.nodes.get(kind)?.stop()
     this.nodes.delete(kind)

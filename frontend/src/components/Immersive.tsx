@@ -1,24 +1,26 @@
-import { CloudRain, Flame, Loader2, Pause, Play, X } from 'lucide-react'
+import { CloudRain, Flame, Loader2, Mic, Pause, Play, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import type { Painting, Poem } from '../api'
 import { AmbienceSound, runParticles, type Ambience } from '../ambience'
-import type { useRecitation } from '../useRecitation'
+import type { Player } from '../player'
 
 /** Full-screen: the painting fills the room, the verse being recited fades in over it, with optional
  * rain or fire ambience (sound + particles). */
 export function Immersive({
   poem,
   painting,
-  rec,
+  player,
   onClose,
 }: {
   poem: Poem
   painting: Painting
-  rec: ReturnType<typeof useRecitation>
+  player: Player
   onClose: () => void
 }) {
   const [ambience, setAmbience] = useState<Set<Ambience>>(new Set())
+  // kept low by default so the recitation stays on top; each has its own slider
+  const [volume, setVolume] = useState<Record<Ambience, number>>({ rain: 0.25, fire: 0.3 })
   const ambienceRef = useRef(ambience)
   const sound = useRef(new AmbienceSound())
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -53,9 +55,14 @@ export function Immersive({
       sound.current.stop(k)
     } else {
       next.add(k)
-      sound.current.start(k, k === 'rain' ? 0.45 : 0.6)
+      sound.current.start(k, volume[k])
     }
     setAmbience(next)
+  }
+
+  const changeVolume = (k: Ambience, v: number) => {
+    setVolume((old) => ({ ...old, [k]: v }))
+    sound.current.setVolume(k, v)
   }
 
   useEffect(() => {
@@ -63,14 +70,14 @@ export function Immersive({
       if (e.key === 'Escape') onClose()
       if (e.key === ' ') {
         e.preventDefault()
-        rec.toggle()
+        player.toggle()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, rec])
+  }, [onClose, player])
 
-  const vi = rec.active?.verse ?? (rec.state === 'idle' ? 0 : null)
+  const vi = player.active?.verse ?? (!player.playing && !player.loading ? player.firstVerse : null)
   const verse = vi !== null ? poem.verses[vi] : null
 
   return (
@@ -98,7 +105,7 @@ export function Immersive({
               className="mx-auto max-w-4xl font-poem text-3xl leading-[1.9] text-paper drop-shadow-[0_2px_12px_rgba(0,0,0,.9)] md:text-4xl"
             >
               {verse.map((h, pi) => (
-                <span key={pi} className={`mx-4 inline-block transition-colors duration-500 ${rec.active?.part === pi ? 'text-gold' : ''}`}>
+                <span key={pi} className={`mx-4 inline-block transition-colors duration-500 ${player.active && (player.active.part === pi || player.active.part === -1) ? 'text-gold' : ''}`}>
                   {h}
                 </span>
               ))}
@@ -114,6 +121,11 @@ export function Immersive({
           <p className="text-sm text-muted">
             {painting.title_ar || painting.title} · {painting.artist_ar || painting.artist}
           </p>
+          {player.kind === 'voice' && (
+            <p className="flex items-center gap-1.5 text-xs text-paper-dim">
+              <Mic size={12} className="text-gold" /> بصوتك
+            </p>
+          )}
         </div>
       </div>
 
@@ -121,28 +133,42 @@ export function Immersive({
         <button onClick={onClose} className="grid size-10 place-items-center rounded-full bg-white/10 text-paper backdrop-blur hover:bg-white/20" aria-label="إغلاق">
           <X size={18} />
         </button>
-        <button onClick={rec.toggle} className="grid size-10 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385]" aria-label="تشغيل الإلقاء">
-          {rec.state === 'loading' ? <Loader2 size={18} className="animate-spin" /> : rec.state === 'playing' ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
+        <button onClick={player.toggle} className="grid size-10 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385]" aria-label={player.kind === 'voice' ? 'تشغيل تسجيلك' : 'تشغيل الإلقاء'}>
+          {player.loading ? <Loader2 size={18} className="animate-spin" /> : player.playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
         </button>
       </div>
 
-      <div className="absolute top-5 right-5 flex gap-2">
+      <div className="absolute top-5 right-5 flex items-start gap-2">
         {(
           [
             ['rain', CloudRain, 'مطر'],
             ['fire', Flame, 'نار'],
           ] as const
         ).map(([k, Icon, label]) => (
-          <button
-            key={k}
-            onClick={() => toggle(k)}
-            className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm backdrop-blur transition ${
-              ambience.has(k) ? 'bg-gold text-ink' : 'bg-white/10 text-paper hover:bg-white/20'
-            }`}
-            aria-pressed={ambience.has(k)}
-          >
-            <Icon size={16} /> {label}
-          </button>
+          <div key={k} className="flex flex-col items-center gap-2">
+            <button
+              onClick={() => toggle(k)}
+              className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm backdrop-blur transition ${
+                ambience.has(k) ? 'bg-gold text-ink' : 'bg-white/10 text-paper hover:bg-white/20'
+              }`}
+              aria-pressed={ambience.has(k)}
+            >
+              <Icon size={16} /> {label}
+            </button>
+            {ambience.has(k) && (
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={volume[k]}
+                onChange={(e) => changeVolume(k, Number(e.target.value))}
+                className="w-24 accent-[var(--color-gold)]"
+                aria-label={`مستوى صوت ${label}`}
+                title={`مستوى صوت ${label}`}
+              />
+            )}
+          </div>
         ))}
       </div>
     </motion.div>

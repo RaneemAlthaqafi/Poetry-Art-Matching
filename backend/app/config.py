@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     http_user_agent: str = "PoetryArtMatching/2.0 (+https://github.com/RaneemAlthaqafi/Poetry-Art-Matching)"
 
     # --- TTS -------------------------------------------------------------------------------------
+    # gemini: Gemini TTS on the AI Studio key (free tier), directed to recite with feeling; falls
+    # back to tiny-voca when the key is missing or the quota is spent. tiny: tiny-voca only.
+    tts_engine: str = "gemini"
+    gemini_tts_model: str = "gemini-3.1-flash-tts-preview"
+    gemini_tts_voice: str = "Charon"   # deep and resonant; others: Orus, Alnilam, Algenib, Gacrux
     tts_repo: str = "oddadmix/tiny-voca-arabic"
     tts_speed: float = 0.92        # a little slower than conversation suits recitation
     tts_pitch_range: float = 1.15  # a little more melodic

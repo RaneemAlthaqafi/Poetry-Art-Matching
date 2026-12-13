@@ -1,12 +1,14 @@
 import { BookOpen, ChevronDown, Loader2, Palette, Wand2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
 import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
 import { PoemPicker } from './components/PoemPicker'
 import { PoemView } from './components/PoemView'
+import { choosePlayer } from './player'
 import { useRecitation } from './useRecitation'
+import { useVoiceRecorder } from './useVoiceRecorder'
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
@@ -19,6 +21,18 @@ export default function App() {
   const [immersive, setImmersive] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(true)
   const rec = useRecitation(poem?.verses ?? null)
+  // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
+  const [mode, setMode] = useState<'listen' | 'record'>('listen')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  useEffect(() => setSelected(new Set(poem?.verses.map((_, i) => i) ?? [])), [poem])
+  const verseIds = useMemo(() => [...selected].sort((a, b) => a - b), [selected])
+  const voice = useVoiceRecorder(verseIds)
+  const player = choosePlayer(mode, rec, voice, verseIds[0] ?? 0)
+  const changeMode = (m: 'listen' | 'record') => {
+    if (m === 'record') rec.stop()
+    else voice.reset()
+    setMode(m)
+  }
 
   useEffect(() => {
     api.status().then(setStatus).catch(() => setStatus(null))
@@ -87,7 +101,7 @@ export default function App() {
           ) : (
             <PoemPicker aldiwan={!!status?.aldiwan} onPick={pick} />
           )}
-          {poem && <PoemView poem={poem} rec={rec} />}
+          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} />}
         </section>
 
         <section className="lg:sticky lg:top-6 lg:self-start">
@@ -129,7 +143,7 @@ export default function App() {
 
       <AnimatePresence>
         {immersive && poem && painting && (
-          <Immersive poem={poem} painting={painting} rec={rec} onClose={() => setImmersive(false)} />
+          <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} />
         )}
       </AnimatePresence>
 

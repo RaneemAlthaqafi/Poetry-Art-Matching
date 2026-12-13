@@ -1,25 +1,30 @@
 import { Check, Download, ExternalLink, Gauge, Loader2, Mic, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
 import type { Poem } from '../api'
 import type { useRecitation } from '../useRecitation'
-import { useVoiceRecorder } from '../useVoiceRecorder'
+import type { useVoiceRecorder } from '../useVoiceRecorder'
 
 type Rec = ReturnType<typeof useRecitation>
 type Mode = 'listen' | 'record'
 
-export function PoemView({ poem, rec }: { poem: Poem; rec: Rec }) {
+export function PoemView({
+  poem,
+  rec,
+  voice,
+  mode,
+  onMode: setMode,
+  selected,
+  onSelect: setSelected,
+}: {
+  poem: Poem
+  rec: Rec
+  voice: ReturnType<typeof useVoiceRecorder>
+  mode: Mode
+  onMode: (m: Mode) => void
+  selected: Set<number>
+  onSelect: (s: Set<number>) => void
+}) {
   const twoCol = poem.layout === 'hemistichs'
-  const [mode, setMode] = useState<Mode>('listen')
-  const [selected, setSelected] = useState<Set<number>>(() => new Set(poem.verses.map((_, i) => i)))
-  useEffect(() => setSelected(new Set(poem.verses.map((_, i) => i))), [poem])
-  const verseIds = useMemo(() => [...selected].sort((a, b) => a - b), [selected])
-  const voice = useVoiceRecorder(verseIds)
-
-  useEffect(() => {
-    if (mode === 'record') rec.stop()
-    else voice.reset()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode])
+  const count = selected.size
 
   const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
   const toggleVerse = (i: number) => {
@@ -67,7 +72,7 @@ export function PoemView({ poem, rec }: { poem: Poem; rec: Rec }) {
         ))}
       </div>
 
-      {mode === 'listen' ? <RecitationBar rec={rec} /> : <RecordBar voice={voice} count={verseIds.length} total={poem.verses.length} />}
+      {mode === 'listen' ? <RecitationBar rec={rec} /> : <RecordBar voice={voice} count={count} total={poem.verses.length} />}
 
       <div className="scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5">
         {poem.verses.map((v, vi) => (

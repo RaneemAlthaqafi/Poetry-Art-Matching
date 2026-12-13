@@ -4,10 +4,12 @@
 
 - **القصائد** تأتي مباشرة من **واجهة الديوان الرسمية** ([api.aldiwan.net](https://developers.aldiwan.net)). يمكن البحث في العناوين أو الأبيات، والتصفية بالعصر، وطلب قصيدة عشوائية.
 - **المطابقة** يقوم بها نموذج رؤية ولغة (VLM)، افتراضياً **Gemma 4 31B مجاناً** عبر Google AI Studio، فيقرأ اللوحة والقصيدة بالمفردات نفسها: المشهد والجو والمشاعر والأغراض والرموز والألوان.
-- **الإلقاء** بنموذج [`oddadmix/tiny-voca-arabic`](https://huggingface.co/oddadmix/tiny-voca-arabic) (4.5M معامل، ONNX، يعمل على المعالج). يتلوّن البيت الذي يُلقى في أثناء الإلقاء.
-- **اللوحات** آلاف اللوحات في الملكية العامة من [متحف المتروبوليتان](https://metmuseum.github.io/): اللوحات الأوروبية، والمنمنمات ولوحات المخطوطات من قسم الفن الإسلامي.
+- **الإلقاء** بـ **Gemini TTS** (مجاني على مفتاح AI Studio نفسه) بصوت عميق فخم، ويُوجَّه بحسب شعور القصيدة. إن لم يتوفر المفتاح أو نفدت الحصة يُستعمل [`oddadmix/tiny-voca-arabic`](https://huggingface.co/oddadmix/tiny-voca-arabic) محلياً. يتلوّن الشطر الذي يُلقى في أثناء الإلقاء.
+- **ألقِها بصوتك**: يختار القارئ الأبيات ويسجّل إلقاءه على رتمه، وينتقل للبيت التالي بزر أو بالمسافة، ثم يسمع تسجيله والأبيات تتلوّن معه. التسجيل يبقى في المتصفح ولا يُرفع.
+- **اللوحات** أشهر لوحات العالم في الملكية العامة من مجموعات المتاحف الكبرى عبر [ويكي بيانات](https://www.wikidata.org) (اللوفر، المتروبوليتان، ناشيونال غاليري، برادو، أوفيزي، أورسيه…)، مرتّبة بعدد مقالات ويكيبيديا عنها، وصورها من ويكيميديا كومنز. الأعمال غير المناسبة للعائلة تُخفى.
+- **العرض الغامر**: اللوحة بملء الشاشة والبيت الذي يُلقى فوقها، مع مطر أو نار اختياريين (صوت مُولَّد في المتصفح بلا ملفات، ولكل منهما مستوى صوت).
 
-> An app that matches Arabic poems from the official Aldiwan API to public‑domain paintings from The Met using a free Gemma 4 (or Qwen3‑VL) "shared reading" pipeline, and recites them with tiny‑voca‑arabic TTS.
+> An app that matches Arabic poems from the official Aldiwan API to public‑domain paintings (famous works from major museums, via Wikidata) using a free Gemma 4 "shared reading" pipeline, and recites them with Gemini TTS (tiny‑voca‑arabic as offline fallback).
 
 ---
 
@@ -27,6 +29,10 @@
 **بلا مفاتيح API** يعمل التطبيق في «الوضع الأساسي»: يستعمل عنوان اللوحة ووسوم موضوعها من المتحف (مثل: ليل، بحر، قمر)، ويُضمَّن نص القصيدة مباشرة. النتيجة أضعف لكنها مجانية وتعمل بالكامل محلياً.
 
 ## الإلقاء الصوتي
+
+**Gemini TTS (الافتراضي)**: `gemini-3.1-flash-tts-preview` بصوت `Charon`. تُرسل القصيدة كل 8 أبيات في طلب واحد مع توجيه للأداء: صوت عميق دافئ، فصحى بإعراب كامل، قافية واضحة، إيقاع البحر، تمهّل، وقفة بين الشطرين وأطول بين الأبيات، والشعور الذي قرأه نموذج اللغة في القصيدة. توقيت كل شطر يُستخرج من الوقفات في الصوت نفسه. الصوت والنموذج قابلان للتغيير (`GEMINI_TTS_VOICE`، `GEMINI_TTS_MODEL`)، و`TTS_ENGINE=tiny` يستعمل النموذج المحلي وحده.
+
+**tiny-voca-arabic (البديل المحلي)**:
 
 - تُقسَّم القصيدة إلى أشطر (حد النموذج نحو 500 صوتية في المرة الواحدة)، مع وقفة قصيرة بين الصدر والعجز ووقفة أطول بين الأبيات.
 - النص المُشكَّل (كقصائد الديوان) يمرّ كما هو. النص غير المشكول يُشكَّل آلياً بـ [CATT](https://github.com/abjadai/catt).
@@ -85,7 +91,8 @@ backend/
   app/
     main.py              FastAPI: /api/poems/*, /api/match, /api/recite, /api/audio/*
     poetry/aldiwan.py    عميل واجهة الديوان الرسمية
-    art/sources.py       لوحات متحف المتروبوليتان (Open Access API)
+    art/famous.py        أشهر اللوحات من ويكي بيانات وصورها من ويكيميديا كومنز
+    art/sources.py       مصدر بديل: متحف المتروبوليتان (Open Access API)
     matching/            القراءات المشتركة، التضمين، الاسترجاع، الحكم البصري
     tts/                 الإلقاء (tiny-voca-arabic + الواجهة النصية المضمّنة، Apache-2.0)
   scripts/build_index.py فهرسة اللوحات
@@ -95,4 +102,4 @@ frontend/                React 19 + Vite + Tailwind v4 + Motion (RTL)
 
 ## الترخيص
 
-MIT. النموذج الصوتي tiny‑voca‑arabic وواجهته النصية المضمّنة في `backend/app/tts/tiny_voca_ar` مرخّصان بـ Apache‑2.0. صور لوحات المتروبوليتان وبياناتها بترخيص CC0. نصوص القصائد ملك الديوان وتخضع [لسياسة المحتوى](https://developers.aldiwan.net/content-rights).
+MIT. النموذج الصوتي tiny‑voca‑arabic وواجهته النصية المضمّنة في `backend/app/tts/tiny_voca_ar` مرخّصان بـ Apache‑2.0. اللوحات في الملكية العامة، وبيانات ويكي بيانات بترخيص CC0، وصورها من ويكيميديا كومنز. نصوص القصائد ملك الديوان وتخضع [لسياسة المحتوى](https://developers.aldiwan.net/content-rights).
