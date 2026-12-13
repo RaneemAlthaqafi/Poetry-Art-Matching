@@ -33,7 +33,7 @@ export class AmbienceSound {
     if (this.nodes.has(kind)) return
     const ctx = this.context()
     const out = ctx.createGain()
-    out.gain.value = 0
+    out.gain.setValueAtTime(0, ctx.currentTime)
     out.gain.linearRampToValueAtTime(volume, ctx.currentTime + 1.5)
     out.connect(ctx.destination)
 
@@ -99,6 +99,14 @@ export class AmbienceSound {
 
   stopAll() {
     for (const k of [...this.nodes.keys()]) this.stop(k)
+  }
+
+  /** Stop at once and release the audio device: nothing can keep playing after this. */
+  dispose() {
+    this.nodes.clear()
+    const ctx = this.ctx
+    this.ctx = null
+    if (ctx && ctx.state !== 'closed') void ctx.close()
   }
 }
 

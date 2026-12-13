@@ -30,9 +30,19 @@ export function Immersive({
   useEffect(() => {
     const snd = sound.current
     const stop = canvas.current ? runParticles(canvas.current, () => ambienceRef.current) : () => {}
+    // leaving or hiding the page silences the ambience too
+    const silence = () => {
+      snd.dispose()
+      setAmbience(new Set())
+    }
+    const onVisibility = () => document.hidden && silence()
+    window.addEventListener('pagehide', silence)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       stop()
-      snd.stopAll()
+      window.removeEventListener('pagehide', silence)
+      document.removeEventListener('visibilitychange', onVisibility)
+      snd.dispose()
     }
   }, [])
 
