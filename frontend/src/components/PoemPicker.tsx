@@ -1,0 +1,208 @@
+import { BookOpen, Dices, Feather, Loader2, PenLine, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { api, parseVerses, type Poem, type PoemSummary } from '../api'
+
+type Tab = 'diwan' | 'samples' | 'write'
+
+export function PoemPicker({ aldiwan, onPick }: { aldiwan: boolean; onPick: (p: Poem) => void }) {
+  const [tab, setTab] = useState<Tab>(aldiwan ? 'diwan' : 'samples')
+  useEffect(() => setTab(aldiwan ? 'diwan' : 'samples'), [aldiwan])
+
+  const tabs: { id: Tab; label: string; icon: typeof Search }[] = [
+    { id: 'diwan', label: 'الديوان', icon: BookOpen },
+    { id: 'samples', label: 'مختارات', icon: Feather },
+    { id: 'write', label: 'قصيدتك', icon: PenLine },
+  ]
+
+  return (
+    <div className="panel p-4">
+      <div className="mb-4 flex gap-1 rounded-full bg-ink p-1">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-sm transition ${
+              tab === t.id ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'
+            }`}
+          >
+            <t.icon size={15} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'diwan' && <DiwanTab enabled={aldiwan} onPick={onPick} />}
+      {tab === 'samples' && <SamplesTab onPick={onPick} />}
+      {tab === 'write' && <WriteTab onPick={onPick} />}
+    </div>
+  )
+}
+
+function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => void }) {
+  const [q, setQ] = useState('')
+  const [where, setWhere] = useState<'all' | 'titles' | 'verses'>('all')
+  const [results, setResults] = useState<PoemSummary[] | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [eras, setEras] = useState<{ id: number; name: string }[]>([])
+  const [era, setEra] = useState<number | undefined>()
+
+  useEffect(() => {
+    if (enabled) api.eras().then(setEras).catch(() => {})
+  }, [enabled])
+
+  if (!enabled)
+    return (
+      <p className="text-sm leading-7 text-paper-dim">
+        لربط البحث بالديوان أضف مفتاح <span className="font-mono text-gold">ALDIWAN_API_KEY</span> في ملف
+        <span className="font-mono"> backend/.env</span> (المفتاح المجاني من{' '}
+        <a className="text-gold underline" href="https://developers.aldiwan.net" target="_blank">
+          بوابة مطوري الديوان
+        </a>
+        ). حتى ذلك الحين جرّب المختارات أو اكتب قصيدتك.
+      </p>
+    )
+
+  const run = async (fn: () => Promise<void>, tag: string) => {
+    setBusy(tag)
+    setError(null)
+    try {
+      await fn()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذّر الاتصال بالديوان')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (q.trim().length >= 2) run(async () => setResults(await api.search(q.trim(), where)), 'search')
+        }}
+        className="flex items-center gap-2 rounded-full border border-line bg-ink px-4 focus-within:border-gold/60"
+      >
+        <Search size={16} className="text-muted" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="ابحث عن قصيدة، بيت، أو شاعر…"
+          className="w-full bg-transparent py-2.5 text-sm outline-none placeholder:text-muted"
+        />
+        {busy === 'search' && <Loader2 size={16} className="animate-spin text-gold" />}
+      </form>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {(['all', 'titles', 'verses'] as const).map((w) => (
+          <button
+            key={w}
+            onClick={() => setWhere(w)}
+            className={`chip ${where === w ? 'border-gold/60 text-gold' : ''}`}
+          >
+            {{ all: 'الكل', titles: 'العناوين', verses: 'الأبيات' }[w]}
+          </button>
+        ))}
+        <span className="mx-1 h-4 w-px bg-line" />
+        <select
+          value={era ?? ''}
+          onChange={(e) => setEra(e.target.value ? Number(e.target.value) : undefined)}
+          className="rounded-full border border-line bg-ink px-2 py-0.5 text-paper-dim outline-none"
+        >
+          <option value="">كل العصور</option>
+          {eras.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+            </option>
+          ))}
+        </select>
+        <button
+          className="btn-ghost !py-1 ms-auto"
+          disabled={!!busy}
+          onClick={() => run(async () => onPick(await api.random(era)), 'random')}
+        >
+          {busy === 'random' ? <Loader2 size={14} className="animate-spin" /> : <Dices size={14} />}
+          قصيدة عشوائية
+        </button>
+      </div>
+      {error && <p className="text-sm text-rose">{error}</p>}
+      {results && (
+        <ul className="scrollbar-thin max-h-80 space-y-1 overflow-y-auto pe-1">
+          {results.length === 0 && <li className="py-6 text-center text-sm text-muted">لا نتائج</li>}
+          {results.map((r) => (
+            <li key={r.id}>
+              <button
+                disabled={!!busy}
+                onClick={() => run(async () => onPick(await api.poem(r.id)), `poem-${r.id}`)}
+                className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-poem text-lg text-paper">{r.title}</span>
+                  {busy === `poem-${r.id}` && <Loader2 size={14} className="animate-spin text-gold" />}
+                </div>
+                <div className="text-xs text-muted">
+                  {r.poet} · {r.era}
+                  {r.meter ? ` · ${r.meter}` : ''}
+                </div>
+                {r.excerpt && <p className="mt-1 line-clamp-1 font-poem text-sm text-paper-dim">{r.excerpt}</p>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
+  const [samples, setSamples] = useState<Poem[]>([])
+  useEffect(() => {
+    api.samples().then(setSamples).catch(() => {})
+  }, [])
+  return (
+    <ul className="space-y-1">
+      {samples.map((p) => (
+        <li key={p.id}>
+          <button onClick={() => onPick(p)} className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3">
+            <div className="font-poem text-lg text-paper">{p.title}</div>
+            <div className="text-xs text-muted">
+              {p.poet} · {p.era}
+            </div>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function WriteTab({ onPick }: { onPick: (p: Poem) => void }) {
+  const [text, setText] = useState('')
+  const verses = parseVerses(text)
+  return (
+    <div className="space-y-3">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={7}
+        placeholder={'اكتب كل بيت في سطر، وافصل بين الشطرين بـ ... \nمثال:\nأضحى التنائي بديلاً من تدانينا ... وناب عن طيب لقيانا تجافينا'}
+        className="scrollbar-thin w-full resize-none rounded-xl border border-line bg-ink p-3 font-poem text-lg leading-9 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:border-gold/60"
+      />
+      <button
+        className="btn-ghost w-full"
+        disabled={!verses.length}
+        onClick={() =>
+          onPick({
+            id: 'custom',
+            source: 'custom',
+            title: 'قصيدتي',
+            poet: '',
+            era: '',
+            layout: verses.some((v) => v.length === 2) ? 'hemistichs' : 'lines',
+            verses,
+          })
+        }
+      >
+        <PenLine size={15} /> اعتماد النص ({verses.length} {verses.length === 1 ? 'بيت' : 'أبيات'})
+      </button>
+    </div>
+  )
+}

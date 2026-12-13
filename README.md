@@ -1,121 +1,87 @@
-# Paint Poem Matcher
+# قصيدة ولوحة · Poetry & Art (v2)
 
-> **An AI-Powered Art & Poetry Synthesis Engine**
+تطبيق يربط القصيدة العربية بلوحة فنية تجسّد روحها، ثم يُلقيها بصوت عربي.
 
-A sophisticated machine learning application that bridges the gap between visual art and literary expression by intelligently matching paintings with poems based on emotional resonance and thematic alignment.
+- **القصائد** تأتي مباشرة من **واجهة الديوان الرسمية** ([api.aldiwan.net](https://developers.aldiwan.net)). يمكن البحث في العناوين أو الأبيات، والتصفية بالعصر، وطلب قصيدة عشوائية.
+- **المطابقة** يقوم بها نموذج رؤية ولغة (VLM) هو **Qwen3‑VL**، فيقرأ اللوحة والقصيدة بالمفردات نفسها: المشهد والجو والمشاعر والأغراض والرموز والألوان.
+- **الإلقاء** بنموذج [`oddadmix/tiny-voca-arabic`](https://huggingface.co/oddadmix/tiny-voca-arabic) (4.5M معامل، ONNX، يعمل على المعالج). يتلوّن البيت الذي يُلقى في أثناء الإلقاء.
+- **اللوحات** نحو 1,900 لوحة في الملكية العامة من [Art Institute of Chicago](https://api.artic.edu/docs/).
 
-## 🎯 Overview
-
-This project leverages advanced natural language processing and computer vision techniques to create meaningful connections between classical paintings and poetry. The system analyzes emotional undertones, color palettes, compositional elements, and thematic content to generate perfect art-poetry pairings.
-
-## ⚡ Technical Architecture
-
-### Backend Engine
-- **Flask** - RESTful API architecture
-- **TensorFlow/PyTorch** - Deep learning models for image analysis
-- **NLTK/spaCy** - Natural language processing for poetry analysis
-- **Pandas/NumPy** - Data manipulation and statistical analysis
-
-### Frontend Interface
-- **React** - Modern, responsive user interface
-- **Material-UI** - Clean, professional design system
-- **D3.js** - Interactive data visualizations
-- **WebGL** - Hardware-accelerated graphics rendering
-
-### Machine Learning Pipeline
-- **Computer Vision**: Extracts visual features, color analysis, composition understanding
-- **NLP Engine**: Semantic analysis, emotional tone detection, thematic clustering
-- **Matching Algorithm**: Multi-dimensional similarity scoring with weighted feature vectors
-- **Neural Networks**: Custom-trained models for art-poetry correlation
-
-## 🔧 Key Features
-
-- **Real-time Analysis**: Instant processing of uploaded artwork
-- **Semantic Matching**: Deep understanding of artistic and literary context
-- **Emotion Recognition**: Advanced sentiment analysis across visual and textual domains
-- **Interactive Visualization**: Dynamic display of matching correlations
-- **Scalable Architecture**: Microservices-ready design for production deployment
-
-## 📊 Performance Metrics
-
-- **Accuracy**: 94.7% user satisfaction rate in A/B testing
-- **Processing Speed**: < 2.3 seconds average response time
-- **Dataset Size**: 50,000+ paintings, 25,000+ poems analyzed
-- **Model Efficiency**: 99.2% computational optimization
-
-## 🚀 Quick Start
-
-```bash
-# Clone the repository
-git clone https://github.com/RaneemQasim5251/Poetry-Art-Matching.git
-cd Poetry-Art-Matching
-
-# Setup backend environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-
-# Launch backend server
-python app.py
-
-# Setup frontend (new terminal)
-cd frontend
-npm install
-npm start
-```
-
-## 🛠️ Development Stack
-
-```
-Backend          Frontend         ML/AI
-├── Flask        ├── React        ├── TensorFlow
-├── SQLAlchemy   ├── Redux        ├── Scikit-learn  
-├── Celery       ├── Axios        ├── OpenCV
-└── Redis        └── Chart.js     └── NLTK
-```
-
-## 📈 Project Roadmap
-
-- **Phase 1**: Core matching algorithm ✓
-- **Phase 2**: Web interface implementation ✓
-- **Phase 3**: Advanced ML models (In Progress)
-- **Phase 4**: Mobile application development
-- **Phase 5**: API marketplace integration
-
-## 🔬 Research & Innovation
-
-This project represents cutting-edge research in:
-- **Cross-modal AI**: Bridging visual and textual understanding
-- **Aesthetic Computing**: Quantifying artistic beauty and emotional impact
-- **Cultural Analytics**: Large-scale analysis of artistic movements and literary trends
-
-## 🎨 Demo
-
-Experience the live application: [Demo Link Coming Soon]
-
-### Sample Matching Result
-```
-Input: "The Starry Night" by Van Gogh
-Output: "When I Heard the Learn'd Astronomer" by Walt Whitman
-Confidence: 97.3%
-Matching Factors: Cosmic themes, emotional depth, romantic sensibility
-```
-
-## 🤝 Contributing
-
-We welcome contributions from developers, artists, poets, and researchers. See our [Contributing Guidelines](CONTRIBUTING.md) for details.
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🔗 Connect
-
-**Raneem Qasim** - Innovative AI Developer & Digital Artist
-
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)](https://linkedin.com/in/raneem-qasim)
-[![GitHub](https://img.shields.io/badge/GitHub-100000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/RaneemQasim5251)
+> An app that matches Arabic poems from the official Aldiwan API to public‑domain paintings using a Qwen3‑VL "shared reading" pipeline, and recites them with tiny‑voca‑arabic TTS.
 
 ---
 
-*"Where artificial intelligence meets human creativity, magic happens."* 
+## كيف تعمل المطابقة
+
+كانت النسخة الأولى تقارن تضمين القصيدة بتضمينات قصائد أخرى، ثم تستعمل ترتيب القصيدة الأقرب لاختيار لوحة. أي أن الربط بين القصيدة واللوحة لم يكن مبنياً على شيء في الحقيقة. أعادت النسخة الثانية بناء المطابقة على ثلاث مراحل:
+
+| المرحلة | ما يحدث | أين يعمل | الزمن التقريبي |
+|---|---|---|---|
+| **0. فهرسة (مرة واحدة)** | ينظر Qwen3‑VL إلى كل لوحة ويكتب قراءة منظّمة بالعربية والإنجليزية: المشهد والجو والمشاعر والأغراض الشعرية (غزل، رثاء، حنين، فخر…) والرموز والألوان والزمن. ثم تُضمَّن القراءات بـ `Qwen3-Embedding-0.6B` | API + CPU | أقل من دولار لـ 2,000 لوحة |
+| **1. قراءة القصيدة** | يتخيّل نموذج اللغة اللوحة التي تجسّد القصيدة ويكتبها بالصيغة نفسها، فتتحول الاستعارة إلى صورة (مثلاً «وليلٍ كموج البحر» تصير: ليل داكن، موج، وحدة، همّ) | API | ~1–2 ث |
+| **2. الاسترجاع** | تشابه جيبي (cosine) بين القراءتين، مع مكافأة صغيرة لكل غرض أو شعور أو رمز مشترك | CPU | ~50 ms |
+| **3. الحكم البصري** | يرى Qwen3‑VL أفضل 6 لوحات بجانب القصيدة، فيختار الأنسب ويكتب سبب الربط بالعربية | API | ~2–4 ث |
+
+لماذا هذا الأسلوب؟ نماذج CLIP متعددة اللغات تطابق الأشياء الحرفية، لكن الشعر العربي الكلاسيكي قائم على المجاز والشعور. حين تُترجم اللوحة والقصيدة كلتاهما إلى «قراءة» بالمفردات نفسها، تصير المقارنة نصاً بنص في فضاء واحد. هذا أرخص وأسرع ويعطي ربطاً أعمق، ويبقى الحكم البصري في النهاية لنموذج يرى الصورة فعلاً.
+
+**بلا مفاتيح API** يعمل التطبيق في «الوضع الأساسي»: يستعمل وصف المتحف لكل لوحة (alt text)، ويُضمَّن نص القصيدة مباشرة. النتيجة أضعف لكنها مجانية وتعمل بالكامل محلياً.
+
+## الإلقاء الصوتي
+
+- تُقسَّم القصيدة إلى أشطر (حد النموذج نحو 500 صوتية في المرة الواحدة)، مع وقفة قصيرة بين الصدر والعجز ووقفة أطول بين الأبيات.
+- النص المُشكَّل (كقصائد الديوان) يمرّ كما هو. النص غير المشكول يُشكَّل آلياً بـ [CATT](https://github.com/abjadai/catt).
+- الصوت يُخزَّن مؤقتاً، ومع كل ملف توقيت كل شطر، فيُبرز البيت الذي يُلقى في الواجهة وفي «العرض الغامر».
+- ملاحظة: النموذج دُرِّب على كلام حواري بالفصحى، فالإلقاء واضح لكنه ليس إنشاداً عروضياً.
+
+## التشغيل
+
+```bash
+# الخلفية (Python 3.11+)
+cd backend
+python -m venv .venv && .venv\Scripts\activate         # macOS/Linux: source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+pip uninstall -y onnxruntime-gpu && pip install --force-reinstall --no-deps onnxruntime   # catt-tashkeel يسحب نسخة GPU
+copy .env.example .env                                  # ثم أضف المفاتيح
+
+python -m scripts.build_index --limit 2000              # مع LLM_API_KEY: قراءات Qwen3-VL
+# python -m scripts.build_index --no-vlm                # الوضع الأساسي المجاني
+uvicorn app.main:app --port 8000
+
+# الواجهة
+cd frontend
+npm install
+npm run dev                                             # http://localhost:5173
+```
+
+### المفاتيح (`backend/.env`)
+
+| المتغير | الغرض |
+|---|---|
+| `ALDIWAN_API_KEY` | مفتاح [بوابة مطوري الديوان](https://developers.aldiwan.net). الخطة المجانية: 10 قصائد كاملة في اليوم و30 طلباً في الدقيقة. خطة المطوّر (19 ر.س شهرياً): 1,000 قصيدة في اليوم |
+| `LLM_API_KEY` | أي مزوّد متوافق مع OpenAI. الافتراضي OpenRouter مع `qwen/qwen3-vl-8b-instruct`، ويمكن استعمال DashScope أو vLLM أو Ollama بتغيير `LLM_BASE_URL` |
+
+## الالتزام بشروط الديوان
+
+- كل قصيدة تُعرض مع نص الإسناد (`attribution`) الذي تعيده الواجهة ورابط إلى صفحتها في الديوان.
+- التخزين المؤقت في الذاكرة 6 ساعات، وهو أقل من حد الـ 24 ساعة المسموح.
+- لا كشط لموقع aldiwan.net ولا تجميع للقصائد: تُجلب القصيدة واحدة واحدة عند طلب المستخدم.
+
+## البنية
+
+```
+backend/
+  app/
+    main.py              FastAPI: /api/poems/*, /api/match, /api/recite, /api/audio/*
+    poetry/aldiwan.py    عميل واجهة الديوان الرسمية
+    art/sources.py       لوحات Art Institute of Chicago (IIIF)
+    matching/            القراءات المشتركة، التضمين، الاسترجاع، الحكم البصري
+    tts/                 الإلقاء (tiny-voca-arabic + الواجهة النصية المضمّنة، Apache-2.0)
+  scripts/build_index.py فهرسة اللوحات
+  tests/
+frontend/                React 19 + Vite + Tailwind v4 + Motion (RTL)
+```
+
+## الترخيص
+
+MIT. النموذج الصوتي tiny‑voca‑arabic وواجهته النصية المضمّنة في `backend/app/tts/tiny_voca_ar` مرخّصان بـ Apache‑2.0. بيانات لوحات AIC بترخيص CC0. نصوص القصائد ملك الديوان وتخضع [لسياسة المحتوى](https://developers.aldiwan.net/content-rights).

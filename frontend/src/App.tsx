@@ -1,0 +1,146 @@
+import { Loader2, Palette, Wand2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useState } from 'react'
+import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
+import { Immersive } from './components/Immersive'
+import { MatchView } from './components/MatchView'
+import { PoemPicker } from './components/PoemPicker'
+import { PoemView } from './components/PoemView'
+import { useRecitation } from './useRecitation'
+
+export default function App() {
+  const [status, setStatus] = useState<Status | null>(null)
+  const [poem, setPoem] = useState<Poem | null>(null)
+  const [result, setResult] = useState<MatchResult | null>(null)
+  const [painting, setPainting] = useState<Painting | null>(null)
+  const [seen, setSeen] = useState<string[]>([])
+  const [matching, setMatching] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [immersive, setImmersive] = useState(false)
+  const rec = useRecitation(poem?.verses ?? null)
+
+  useEffect(() => {
+    api.status().then(setStatus).catch(() => setStatus(null))
+  }, [])
+
+  const pick = (p: Poem) => {
+    setPoem(p)
+    setResult(null)
+    setPainting(null)
+    setSeen([])
+    setError(null)
+    void match(p, [])
+  }
+
+  const match = async (p: Poem, exclude: string[]) => {
+    setMatching(true)
+    setError(null)
+    try {
+      const r = await api.match(p.verses, exclude)
+      setResult(r)
+      setPainting(r.painting)
+      setSeen([...exclude, r.painting.id])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذّرت المطابقة')
+    } finally {
+      setMatching(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
+      <header className="flex flex-wrap items-center justify-between gap-4 py-7">
+        <div className="flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-2xl border border-gold/40 bg-gold/10">
+            <Palette size={20} className="text-gold" />
+          </div>
+          <div>
+            <h1 className="font-poem text-3xl leading-none text-paper">
+              قصيدة <span className="text-gold">و</span>لوحة
+            </h1>
+            <p className="mt-1 text-xs text-muted">الشعر العربي من الديوان يلتقي بروائع الفن العالمي، ويُلقى بصوت</p>
+          </div>
+        </div>
+        {status && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            <StatusDot ok={status.aldiwan} label="الديوان" />
+            <StatusDot ok={status.llm} label={status.llm ? 'Qwen-VL' : 'بدون VLM'} />
+            <StatusDot ok={!!status.index} label={status.index ? `${status.index.paintings} لوحة` : 'لا فهرس'} />
+          </div>
+        )}
+      </header>
+
+      <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <section className="space-y-5">
+          <PoemPicker aldiwan={!!status?.aldiwan} onPick={pick} />
+          {poem && <PoemView poem={poem} rec={rec} compact={!!result} />}
+        </section>
+
+        <section>
+          <AnimatePresence mode="wait">
+            {matching && !result ? (
+              <motion.div key="loading" {...fade} className="panel grid min-h-[60vh] place-items-center">
+                <div className="text-center">
+                  <Loader2 className="mx-auto animate-spin text-gold" size={28} />
+                  <p className="mt-4 font-poem text-xl text-paper-dim">نتأمّل القصيدة ونبحث عن لوحتها…</p>
+                </div>
+              </motion.div>
+            ) : result && painting && poem ? (
+              <motion.div key="result" {...fade}>
+                <MatchView
+                  result={result}
+                  painting={painting}
+                  onSelect={setPainting}
+                  onAnother={() => match(poem, seen)}
+                  onImmersive={() => setImmersive(true)}
+                  busy={matching}
+                />
+              </motion.div>
+            ) : (
+              <motion.div key="empty" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
+                <div className="max-w-sm">
+                  <Wand2 className="mx-auto text-gold/70" size={30} />
+                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
+                  <p className="mt-3 text-sm leading-7 text-muted">
+                    يقرأ النموذج صور القصيدة ومشاعرها، ثم يتأمل مئات اللوحات من متحف شيكاغو للفنون ليختار أقربها
+                    إلى روحها، ويشرح لك السبب.
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {error && <p className="mt-3 text-sm text-rose">{error}</p>}
+        </section>
+      </main>
+
+      <AnimatePresence>
+        {immersive && poem && painting && (
+          <Immersive poem={poem} painting={painting} rec={rec} onClose={() => setImmersive(false)} />
+        )}
+      </AnimatePresence>
+
+      <footer className="mt-14 text-center text-xs leading-6 text-muted">
+        القصائد عبر واجهة{' '}
+        <a href="https://www.aldiwan.net" className="text-paper-dim hover:text-gold" target="_blank">
+          الديوان
+        </a>{' '}
+        · اللوحات من{' '}
+        <a href="https://www.artic.edu" className="text-paper-dim hover:text-gold" target="_blank">
+          Art Institute of Chicago
+        </a>{' '}
+        (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
+      </footer>
+    </div>
+  )
+}
+
+const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0.35 } }
+
+function StatusDot({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span className="chip">
+      <span className={`size-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-muted'}`} />
+      {label}
+    </span>
+  )
+}

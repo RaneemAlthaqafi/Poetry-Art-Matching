@@ -1,0 +1,49 @@
+"""Multilingual text embeddings (default Qwen/Qwen3-Embedding-0.6B: Apache-2.0, Arabic, CPU-friendly)."""
+from __future__ import annotations
+
+import logging
+import threading
+
+import numpy as np
+
+from ..config import get_settings
+
+log = logging.getLogger(__name__)
+
+# Qwen3-Embedding is instruction-aware: queries get a task line, documents do not.
+TASK_READING = ("Given the imagined painting for an Arabic poem (scene, mood, emotions, themes, symbols), "
+                "retrieve the real painting whose description matches it best")
+TASK_RAW_POEM = ("Given an Arabic poem, retrieve the description of a painting that embodies its mood, "
+                 "imagery, emotions and themes")
+
+_model = None
+_lock = threading.Lock()
+
+
+def model():
+    global _model
+    with _lock:
+        if _model is None:
+            from sentence_transformers import SentenceTransformer
+            name = get_settings().embed_model
+            log.info("loading embedding model %s", name)
+            _model = SentenceTransformer(name, device="cpu")
+    return _model
+
+
+def _query_text(text: str, task: str) -> str:
+    if "qwen3-embedding" in get_settings().embed_model.lower():
+        return f"Instruct: {task}\nQuery: {text}"
+    if "e5" in get_settings().embed_model.lower():
+        return f"query: {text}"
+    return text
+
+
+def embed_documents(texts: list[str], batch_size: int = 16) -> np.ndarray:
+    v = model().encode(texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=True)
+    return np.asarray(v, dtype=np.float32)
+
+
+def embed_query(text: str, raw_poem: bool = False) -> np.ndarray:
+    q = _query_text(text, TASK_RAW_POEM if raw_poem else TASK_READING)
+    return np.asarray(model().encode([q], normalize_embeddings=True)[0], dtype=np.float32)

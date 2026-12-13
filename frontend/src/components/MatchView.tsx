@@ -1,0 +1,136 @@
+import { ExternalLink, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import type { MatchResult, Painting, Reading } from '../api'
+
+export function MatchView({
+  result,
+  painting,
+  onSelect,
+  onAnother,
+  onImmersive,
+  busy,
+}: {
+  result: MatchResult
+  painting: Painting
+  onSelect: (p: Painting) => void
+  onAnother: () => void
+  onImmersive: () => void
+  busy: boolean
+}) {
+  const all = [result.painting, ...result.alternatives]
+  const isBest = painting.id === result.painting.id
+  return (
+    <div className="space-y-4">
+      <div className="panel overflow-hidden">
+        <div className="relative bg-black/40">
+          <AnimatePresence mode="wait">
+            <motion.img
+              key={painting.id}
+              src={painting.image}
+              alt={painting.title}
+              initial={{ opacity: 0, scale: 1.02 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.6, ease: 'easeOut' }}
+              className="mx-auto max-h-[62vh] w-auto object-contain"
+              style={painting.lqip ? { backgroundImage: `url(${painting.lqip})`, backgroundSize: 'cover' } : undefined}
+            />
+          </AnimatePresence>
+          <button
+            onClick={onImmersive}
+            className="absolute top-3 left-3 grid size-9 place-items-center rounded-full bg-ink/70 text-paper backdrop-blur transition hover:bg-ink"
+            aria-label="عرض غامر"
+            title="عرض غامر مع الإلقاء"
+          >
+            <Maximize2 size={16} />
+          </button>
+        </div>
+        <div className="space-y-3 px-6 py-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div dir="ltr" className="text-left">
+              <h3 className="text-xl font-medium text-paper">{painting.title}</h3>
+              <p className="text-sm text-paper-dim">
+                {painting.artist}
+                {painting.date ? ` · ${painting.date}` : ''}
+                {painting.style ? ` · ${painting.style}` : ''}
+              </p>
+            </div>
+            <a href={painting.link} target="_blank" rel="noreferrer" className="btn-ghost !py-1 text-xs">
+              {painting.source} <ExternalLink size={12} />
+            </a>
+          </div>
+
+          {isBest && result.reason && (
+            <blockquote className="relative rounded-xl border-s-2 border-gold bg-gold/5 py-3 ps-4 pe-3 font-poem text-lg leading-9 text-paper">
+              <Sparkles size={14} className="absolute top-3 left-3 text-gold/70" />
+              {result.reason}
+            </blockquote>
+          )}
+
+          <ReadingChips reading={isBest ? result.poem_reading ?? painting.reading : painting.reading} />
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs text-muted">
+              {result.mode === 'vlm' ? 'مطابقة بالرؤية الحاسوبية (Qwen-VL)' : 'مطابقة أساسية: أضف مفتاح LLM لمطابقة أعمق'}
+            </span>
+            <button onClick={onAnother} disabled={busy} className="btn-ghost !py-1.5 text-xs">
+              <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> لوحة أخرى
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {all.length > 1 && (
+        <div className="grid grid-cols-5 gap-2">
+          {all.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => onSelect(p)}
+              className={`group relative aspect-square overflow-hidden rounded-xl border transition ${
+                p.id === painting.id ? 'border-gold' : 'border-line/60 opacity-70 hover:opacity-100'
+              }`}
+              title={`${p.title} — ${p.artist}`}
+            >
+              <img
+                src={p.image.replace('/full/843,/', '/full/300,/')}
+                alt={p.title}
+                loading="lazy"
+                className="size-full object-cover transition duration-500 group-hover:scale-105"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReadingChips({ reading }: { reading: Reading | null | undefined }) {
+  if (!reading) return null
+  const groups: [string, string[] | undefined][] = [
+    ['الجو', reading.mood],
+    ['المشاعر', reading.emotions],
+    ['الأغراض', reading.themes],
+    ['الرموز', reading.symbols],
+    ['الألوان', reading.colors],
+  ]
+  const shown = groups.filter(([, v]) => v?.length)
+  if (!shown.length) return null
+  return (
+    <div className="space-y-1.5">
+      {reading.scene_ar && <p className="text-sm leading-7 text-paper-dim">{reading.scene_ar}</p>}
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+        {shown.map(([label, vals]) => (
+          <div key={label} className="flex flex-wrap items-center gap-1">
+            <span className="text-xs text-muted">{label}:</span>
+            {vals!.slice(0, 4).map((v) => (
+              <span key={v} className="chip !text-[11px]">
+                {v}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
