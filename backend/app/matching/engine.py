@@ -17,7 +17,6 @@ import re
 
 import numpy as np
 
-from ..art.sources import aic_image
 from ..config import get_settings
 from ..llm import chat_json
 from . import embedder
@@ -99,8 +98,7 @@ class Matcher:
         content = [{"type": "text", "text": f"القصيدة:\n{text}\n\nاللوحات:"}]
         for n, (i, _) in enumerate(top, 1):
             p = self.index.paintings[i]
-            img = aic_image(p["image"].split("/iiif/2/")[1].split("/")[0], 400) if "/iiif/2/" in p["image"] \
-                else p["image"]
+            img = p.get("thumb") or p["image"]
             content.append({"type": "text", "text": f"لوحة {n}: «{p['title']}» — {p['artist']}"})
             content.append({"type": "image_url", "image_url": {"url": img}})
         try:
@@ -143,7 +141,7 @@ class Matcher:
 
     @staticmethod
     def _public(p: dict, score: float) -> dict:
-        keys = ("id", "title", "artist", "date", "style", "medium", "image", "image_large", "lqip",
+        keys = ("id", "title", "artist", "date", "style", "medium", "image", "thumb", "image_large", "lqip",
                 "width", "height", "link", "source")
         out = {k: p.get(k) for k in keys}
         r = p.get("reading") or {}

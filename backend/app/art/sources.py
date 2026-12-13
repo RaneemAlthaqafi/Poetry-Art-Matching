@@ -1,11 +1,20 @@
-"""Public-domain paintings from the Art Institute of Chicago API (no key, CC0 data, IIIF images).
+"""Public-domain paintings from The Metropolitan Museum of Art Open Access API (no key, CC0).
 
-Docs: https://api.artic.edu/docs/
+Docs: https://metmuseum.github.io/  (v1.1 search is paginated with offset/limit; 80 req/s max)
+
+Collections used:
+  * European Paintings (department 11): every public-domain painting with an image (~2.7k)
+  * Islamic Art (department 14): miniatures and manuscript paintings, a natural home for Arabic
+    poetry (filtered to painting-like classifications)
+
+(The Art Institute of Chicago API was the first choice, but its IIIF image server now answers
+hotlinked images with an HTML block page, so neither browsers nor the VLM can load them.)
 """
 from __future__ import annotations
 
 import logging
 import time
+from collections import Counter
 
 import httpx
 
@@ -13,58 +22,88 @@ from ..config import get_settings
 
 log = logging.getLogger(__name__)
 
-AIC_SEARCH = "https://api.artic.edu/api/v1/artworks/search"
-AIC_FIELDS = ["id", "title", "artist_title", "date_display", "image_id", "style_title",
-              "classification_title", "thumbnail", "place_of_origin"]
+MET = "https://collectionapi.metmuseum.org/public/collection"
+DEPARTMENTS = {11: "European Paintings", 14: "Islamic Art"}
+ISLAMIC_KEEP = ("painting", "codices", "miniature", "album")
 
 
-def aic_image(image_id: str, width: int = 843) -> str:
-    return f"https://www.artic.edu/iiif/2/{image_id}/full/{width},/0/default.jpg"
+def _search_ids(http: httpx.Client, department: int, page_size: int = 500) -> list[int]:
+    ids, offset = [], 0
+    while True:
+        r = http.get(f"{MET}/v1.1/search", params={"q": "painting", "hasImages": "true", "isPublicDomain": "true",
+                                                   "departmentId": department, "limit": page_size, "offset": offset})
+        r.raise_for_status()
+        d = r.json()
+        batch = d.get("objectIDs") or []
+        ids += batch
+        offset += len(batch)
+        if not batch or offset >= d.get("total", 0):
+            return ids
 
 
-def fetch_aic_paintings(limit: int = 2000, page_size: int = 100) -> list[dict]:
-    """Public-domain paintings with an image (AIC has ~1.9k)."""
+def _painting(o: dict) -> dict | None:
+    if not (o.get("isPublicDomain") and o.get("primaryImageSmall")):
+        return None
+    if o.get("department") == "Islamic Art" and not any(
+            k in (o.get("classification") or "").lower() for k in ISLAMIC_KEEP):
+        return None
+    small = o["primaryImageSmall"]
+    return {
+        "id": f"met-{o['objectID']}",
+        "source": "The Metropolitan Museum of Art",
+        "title": o.get("title") or "",
+        "artist": o.get("artistDisplayName") or o.get("culture") or "",
+        "date": o.get("objectDate") or "",
+        "style": o.get("classification") or "",
+        "medium": o.get("medium") or "",
+        "origin": ", ".join(x for x in (o.get("culture"), o.get("country")) if x),
+        "department": o.get("department") or "",
+        "tags": [t["term"] for t in o.get("tags") or [] if t.get("term")],
+        "alt_text": "",
+        "image": small,
+        "thumb": small.replace("/web-large/", "/mobile-large/"),
+        "image_large": o.get("primaryImage") or small,
+        "link": o.get("objectURL") or f"https://www.metmuseum.org/art/collection/search/{o['objectID']}",
+    }
+
+
+def fetch_paintings(limit: int = 4000, rate: float = 6.0) -> list[dict]:
+    """The Met blocks bursts well below its documented 80 req/s, so object records are fetched one
+    at a time at `rate` requests per second, backing off when a request is refused."""
     s = get_settings()
-    # AIC search refuses to page past 1,000 hits, so page by id instead (keyset pagination).
-    out: list[dict] = []
-    last_id = 0
+    statuses: Counter = Counter()
     with httpx.Client(headers={"User-Agent": s.http_user_agent}, timeout=30) as http:
-        page = 1
-        while len(out) < limit:
-            query = {"bool": {"filter": [
-                {"term": {"is_public_domain": True}},
-                {"term": {"artwork_type_title.keyword": "Painting"}},
-                {"exists": {"field": "image_id"}},
-                {"range": {"id": {"gt": last_id}}},
-            ]}}
-            r = http.post(AIC_SEARCH, json={"query": query, "fields": AIC_FIELDS, "sort": [{"id": "asc"}],
-                                            "limit": page_size})
-            r.raise_for_status()
-            data = r.json().get("data", [])
-            if not data:
+        ids: list[int] = []
+        for dep, name in DEPARTMENTS.items():
+            got = _search_ids(http, dep)
+            log.info("Met %s: %d candidate objects", name, len(got))
+            ids += got
+
+        def get(oid: int) -> dict | None:
+            for attempt in range(4):
+                try:
+                    r = http.get(f"{MET}/v1/objects/{oid}")
+                except httpx.HTTPError:
+                    r = None
+                if r is not None and r.status_code == 200 and "json" in r.headers.get("content-type", ""):
+                    statuses["ok"] += 1
+                    return _painting(r.json())
+                if r is not None and r.status_code == 404:
+                    statuses["404"] += 1
+                    return None
+                statuses[str(r.status_code if r is not None else "error")] += 1
+                time.sleep(5 * 2 ** attempt)
+            return None
+
+        out: list[dict] = []
+        for n, oid in enumerate(ids, 1):
+            t = time.monotonic()
+            p = get(oid)
+            if p:
+                out.append(p)
+            if n % 250 == 0:
+                log.info("Met objects %d/%d, %d paintings kept %s", n, len(ids), len(out), dict(statuses))
+            if len(out) >= limit:
                 break
-            last_id = max(a["id"] for a in data)
-            for a in data:
-                if not a.get("image_id"):
-                    continue
-                thumb = a.get("thumbnail") or {}
-                out.append({
-                    "id": f"aic-{a['id']}",
-                    "source": "Art Institute of Chicago",
-                    "title": a.get("title") or "",
-                    "artist": a.get("artist_title") or "",
-                    "date": a.get("date_display") or "",
-                    "style": a.get("style_title") or "",
-                    "medium": a.get("classification_title") or "",
-                    "origin": a.get("place_of_origin") or "",
-                    "alt_text": thumb.get("alt_text") or "",
-                    "lqip": thumb.get("lqip") or "",
-                    "width": thumb.get("width"), "height": thumb.get("height"),
-                    "image": aic_image(a["image_id"]),
-                    "image_large": aic_image(a["image_id"], 1686),
-                    "link": f"https://www.artic.edu/artworks/{a['id']}",
-                })
-            log.info("AIC page %d: %d paintings so far", page, len(out))
-            page += 1
-            time.sleep(0.4)
-    return out[:limit]
+            time.sleep(max(0.0, 1 / rate - (time.monotonic() - t)))
+    return out

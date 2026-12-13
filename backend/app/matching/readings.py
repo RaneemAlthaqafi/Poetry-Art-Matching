@@ -24,10 +24,11 @@ def painting_reading(p: dict) -> dict:
 
 
 def metadata_reading(p: dict) -> dict:
-    """Fallback without a VLM: the museum's own alt text and metadata."""
-    scene = p.get("alt_text") or p["title"]
-    return {"scene_ar": "", "scene_en": f"{p['title']}. {scene}. {p.get('style', '')} painting by {p['artist']}, "
-                                         f"{p.get('date', '')}.", "source": "metadata"}
+    """Fallback without a VLM: the museum's own title, subject tags and metadata."""
+    tags = ", ".join(p.get("tags") or [])
+    scene = ". ".join(x for x in (p["title"], p.get("alt_text"), f"Subjects: {tags}" if tags else "") if x)
+    return {"scene_ar": "", "scene_en": f"{scene}. {p.get('style', '')} by {p['artist']}, {p.get('date', '')}, "
+                                         f"{p.get('origin', '')}.", "source": "metadata"}
 
 
 def poem_reading(text: str) -> dict:

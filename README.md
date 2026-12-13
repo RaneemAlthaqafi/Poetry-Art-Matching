@@ -5,9 +5,9 @@
 - **القصائد** تأتي مباشرة من **واجهة الديوان الرسمية** ([api.aldiwan.net](https://developers.aldiwan.net)). يمكن البحث في العناوين أو الأبيات، والتصفية بالعصر، وطلب قصيدة عشوائية.
 - **المطابقة** يقوم بها نموذج رؤية ولغة (VLM) هو **Qwen3‑VL**، فيقرأ اللوحة والقصيدة بالمفردات نفسها: المشهد والجو والمشاعر والأغراض والرموز والألوان.
 - **الإلقاء** بنموذج [`oddadmix/tiny-voca-arabic`](https://huggingface.co/oddadmix/tiny-voca-arabic) (4.5M معامل، ONNX، يعمل على المعالج). يتلوّن البيت الذي يُلقى في أثناء الإلقاء.
-- **اللوحات** نحو 1,900 لوحة في الملكية العامة من [Art Institute of Chicago](https://api.artic.edu/docs/).
+- **اللوحات** آلاف اللوحات في الملكية العامة من [متحف المتروبوليتان](https://metmuseum.github.io/): اللوحات الأوروبية، والمنمنمات ولوحات المخطوطات من قسم الفن الإسلامي.
 
-> An app that matches Arabic poems from the official Aldiwan API to public‑domain paintings using a Qwen3‑VL "shared reading" pipeline, and recites them with tiny‑voca‑arabic TTS.
+> An app that matches Arabic poems from the official Aldiwan API to public‑domain paintings from The Met using a Qwen3‑VL "shared reading" pipeline, and recites them with tiny‑voca‑arabic TTS.
 
 ---
 
@@ -17,14 +17,14 @@
 
 | المرحلة | ما يحدث | أين يعمل | الزمن التقريبي |
 |---|---|---|---|
-| **0. فهرسة (مرة واحدة)** | ينظر Qwen3‑VL إلى كل لوحة ويكتب قراءة منظّمة بالعربية والإنجليزية: المشهد والجو والمشاعر والأغراض الشعرية (غزل، رثاء، حنين، فخر…) والرموز والألوان والزمن. ثم تُضمَّن القراءات بـ `Qwen3-Embedding-0.6B` | API + CPU | أقل من دولار لـ 2,000 لوحة |
+| **0. فهرسة (مرة واحدة)** | ينظر Qwen3‑VL إلى كل لوحة ويكتب قراءة منظّمة بالعربية والإنجليزية: المشهد والجو والمشاعر والأغراض الشعرية (غزل، رثاء، حنين، فخر…) والرموز والألوان والزمن. ثم تُضمَّن القراءات بـ `Qwen3-Embedding-0.6B` | API + CPU | نحو دولار لـ 4,000 لوحة |
 | **1. قراءة القصيدة** | يتخيّل نموذج اللغة اللوحة التي تجسّد القصيدة ويكتبها بالصيغة نفسها، فتتحول الاستعارة إلى صورة (مثلاً «وليلٍ كموج البحر» تصير: ليل داكن، موج، وحدة، همّ) | API | ~1–2 ث |
 | **2. الاسترجاع** | تشابه جيبي (cosine) بين القراءتين، مع مكافأة صغيرة لكل غرض أو شعور أو رمز مشترك | CPU | ~50 ms |
 | **3. الحكم البصري** | يرى Qwen3‑VL أفضل 6 لوحات بجانب القصيدة، فيختار الأنسب ويكتب سبب الربط بالعربية | API | ~2–4 ث |
 
 لماذا هذا الأسلوب؟ نماذج CLIP متعددة اللغات تطابق الأشياء الحرفية، لكن الشعر العربي الكلاسيكي قائم على المجاز والشعور. حين تُترجم اللوحة والقصيدة كلتاهما إلى «قراءة» بالمفردات نفسها، تصير المقارنة نصاً بنص في فضاء واحد. هذا أرخص وأسرع ويعطي ربطاً أعمق، ويبقى الحكم البصري في النهاية لنموذج يرى الصورة فعلاً.
 
-**بلا مفاتيح API** يعمل التطبيق في «الوضع الأساسي»: يستعمل وصف المتحف لكل لوحة (alt text)، ويُضمَّن نص القصيدة مباشرة. النتيجة أضعف لكنها مجانية وتعمل بالكامل محلياً.
+**بلا مفاتيح API** يعمل التطبيق في «الوضع الأساسي»: يستعمل عنوان اللوحة ووسوم موضوعها من المتحف (مثل: ليل، بحر، قمر)، ويُضمَّن نص القصيدة مباشرة. النتيجة أضعف لكنها مجانية وتعمل بالكامل محلياً.
 
 ## الإلقاء الصوتي
 
@@ -44,7 +44,7 @@ pip install -r requirements.txt
 pip uninstall -y onnxruntime-gpu && pip install --force-reinstall --no-deps onnxruntime   # catt-tashkeel يسحب نسخة GPU
 copy .env.example .env                                  # ثم أضف المفاتيح
 
-python -m scripts.build_index --limit 2000              # مع LLM_API_KEY: قراءات Qwen3-VL
+python -m scripts.build_index                           # مع LLM_API_KEY: قراءات Qwen3-VL
 # python -m scripts.build_index --no-vlm                # الوضع الأساسي المجاني
 uvicorn app.main:app --port 8000
 
@@ -74,7 +74,7 @@ backend/
   app/
     main.py              FastAPI: /api/poems/*, /api/match, /api/recite, /api/audio/*
     poetry/aldiwan.py    عميل واجهة الديوان الرسمية
-    art/sources.py       لوحات Art Institute of Chicago (IIIF)
+    art/sources.py       لوحات متحف المتروبوليتان (Open Access API)
     matching/            القراءات المشتركة، التضمين، الاسترجاع، الحكم البصري
     tts/                 الإلقاء (tiny-voca-arabic + الواجهة النصية المضمّنة، Apache-2.0)
   scripts/build_index.py فهرسة اللوحات
@@ -84,4 +84,4 @@ frontend/                React 19 + Vite + Tailwind v4 + Motion (RTL)
 
 ## الترخيص
 
-MIT. النموذج الصوتي tiny‑voca‑arabic وواجهته النصية المضمّنة في `backend/app/tts/tiny_voca_ar` مرخّصان بـ Apache‑2.0. بيانات لوحات AIC بترخيص CC0. نصوص القصائد ملك الديوان وتخضع [لسياسة المحتوى](https://developers.aldiwan.net/content-rights).
+MIT. النموذج الصوتي tiny‑voca‑arabic وواجهته النصية المضمّنة في `backend/app/tts/tiny_voca_ar` مرخّصان بـ Apache‑2.0. صور لوحات المتروبوليتان وبياناتها بترخيص CC0. نصوص القصائد ملك الديوان وتخضع [لسياسة المحتوى](https://developers.aldiwan.net/content-rights).

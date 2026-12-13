@@ -43,6 +43,7 @@ export interface Painting {
   style: string
   medium: string
   image: string
+  thumb?: string
   image_large: string
   lqip?: string
   width?: number

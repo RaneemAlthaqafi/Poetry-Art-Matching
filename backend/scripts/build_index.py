@@ -2,10 +2,10 @@
 
     python -m scripts.build_index --limit 2000 --workers 6
 
-1. fetch public-domain paintings from the Art Institute of Chicago
+1. fetch public-domain paintings from The Met (European Paintings + Islamic Art)
 2. read each painting with the VLM (Qwen3-VL) into a structured Arabic/English description.
    Results are appended to data/cache/painting_readings.jsonl, so an interrupted run resumes.
-   Without LLM_API_KEY (or with --no-vlm) the museum's alt text is used instead.
+   Without LLM_API_KEY (or with --no-vlm) the museum's title, tags and metadata are used instead.
 3. embed every reading and save data/index/{paintings.json, embeddings.npy}
 
 Cost: ~1.1k input + ~350 output tokens per painting; 2,000 paintings with qwen3-vl-8b on
@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np  # noqa: E402
 
-from app.art.sources import fetch_aic_paintings  # noqa: E402
+from app.art.sources import fetch_paintings  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.matching import embedder  # noqa: E402
 from app.matching.prompts import reading_to_text  # noqa: E402
@@ -36,18 +36,18 @@ log = logging.getLogger("build_index")
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limit", type=int, default=2000)
+    ap.add_argument("--limit", type=int, default=4000)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--no-vlm", action="store_true", help="metadata readings only (free, weaker)")
     ap.add_argument("--refetch", action="store_true", help="download the painting list again")
     args = ap.parse_args()
     s = get_settings()
 
-    raw_path = s.cache_dir / "aic_paintings.json"
+    raw_path = s.cache_dir / "met_paintings.json"
     if raw_path.exists() and not args.refetch:
         paintings = json.loads(raw_path.read_text("utf-8"))[: args.limit]
     else:
-        paintings = fetch_aic_paintings(args.limit)
+        paintings = fetch_paintings(args.limit)
         raw_path.write_text(json.dumps(paintings, ensure_ascii=False), "utf-8")
     log.info("%d paintings", len(paintings))
 
@@ -76,7 +76,7 @@ def main():
                 if n % 25 == 0:
                     log.info("read %d/%d", n, len(todo))
     else:
-        log.warning("no VLM (set LLM_API_KEY): using museum alt text; matching quality will be lower")
+        log.warning("no VLM (set LLM_API_KEY): using museum metadata; matching quality will be lower")
 
     for p in paintings:
         p["reading"] = readings.get(p["id"]) or metadata_reading(p)

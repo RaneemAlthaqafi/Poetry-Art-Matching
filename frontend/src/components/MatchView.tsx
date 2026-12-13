@@ -92,7 +92,7 @@ export function MatchView({
               title={`${p.title} — ${p.artist}`}
             >
               <img
-                src={p.image.replace('/full/843,/', '/full/300,/')}
+                src={p.thumb || p.image}
                 alt={p.title}
                 loading="lazy"
                 className="size-full object-cover transition duration-500 group-hover:scale-105"

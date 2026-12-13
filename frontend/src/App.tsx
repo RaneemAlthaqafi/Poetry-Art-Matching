@@ -102,8 +102,8 @@ export default function App() {
                   <Wand2 className="mx-auto text-gold/70" size={30} />
                   <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
                   <p className="mt-3 text-sm leading-7 text-muted">
-                    يقرأ النموذج صور القصيدة ومشاعرها، ثم يتأمل مئات اللوحات من متحف شيكاغو للفنون ليختار أقربها
-                    إلى روحها، ويشرح لك السبب.
+                    يقرأ النموذج صور القصيدة ومشاعرها، ثم يتأمل آلاف اللوحات الأوروبية والمنمنمات الإسلامية من متحف
+                    المتروبوليتان ليختار أقربها إلى روحها، ويشرح لك السبب.
                   </p>
                 </div>
               </motion.div>
@@ -125,8 +125,8 @@ export default function App() {
           الديوان
         </a>{' '}
         · اللوحات من{' '}
-        <a href="https://www.artic.edu" className="text-paper-dim hover:text-gold" target="_blank">
-          Art Institute of Chicago
+        <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access" className="text-paper-dim hover:text-gold" target="_blank">
+          The Met Open Access
         </a>{' '}
         (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
       </footer>
