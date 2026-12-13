@@ -13,14 +13,17 @@ class Settings(BaseSettings):
     # --- storage -------------------------------------------------------------------------------
     data_dir: Path = BACKEND_DIR / "data"
 
-    # --- LLM / VLM (any OpenAI-compatible endpoint: OpenRouter, DashScope, vLLM, Ollama...) -----
-    llm_base_url: str = "https://openrouter.ai/api/v1"
+    # --- LLM / VLM (any OpenAI-compatible endpoint) -----------------------------------------------
+    # Default: Gemma 4 31B on Google AI Studio's free tier (key: https://aistudio.google.com/apikey).
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     llm_api_key: str = ""
     # Vision model used offline to describe each painting and online to rerank the top candidates.
-    vlm_model: str = "qwen/qwen3-vl-8b-instruct"
+    vlm_model: str = "gemma-4-31b-it"
     # Text model used to turn a poem into a visual reading (mood, scene, colours, symbols).
-    text_llm_model: str = "qwen/qwen3-vl-8b-instruct"
-    llm_timeout: float = 60.0
+    text_llm_model: str = "gemma-4-31b-it"
+    llm_timeout: float = 90.0
+    llm_rpm: int = 0                 # requests/minute cap (0 = none); set it to stay inside free tiers
+    llm_inline_images: bool = True   # send images as base64 (works with every endpoint)
 
     # --- embeddings ------------------------------------------------------------------------------
     embed_model: str = "Qwen/Qwen3-Embedding-0.6B"

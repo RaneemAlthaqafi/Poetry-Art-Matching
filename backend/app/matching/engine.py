@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 
 import numpy as np
 
@@ -151,10 +152,12 @@ class Matcher:
 
 
 _matcher: Matcher | None = None
+_matcher_lock = threading.Lock()
 
 
 def get_matcher() -> Matcher:
     global _matcher
-    if _matcher is None:
-        _matcher = Matcher()
+    with _matcher_lock:
+        if _matcher is None:
+            _matcher = Matcher()
     return _matcher

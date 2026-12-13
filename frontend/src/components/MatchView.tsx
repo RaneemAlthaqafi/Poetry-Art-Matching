@@ -71,7 +71,7 @@ export function MatchView({
 
           <div className="flex items-center justify-between pt-1">
             <span className="text-xs text-muted">
-              {result.mode === 'vlm' ? 'مطابقة بالرؤية الحاسوبية (Qwen-VL)' : 'مطابقة أساسية: أضف مفتاح LLM لمطابقة أعمق'}
+              {result.mode === 'vlm' ? 'مطابقة بنموذج رؤية ولغة' : 'مطابقة أساسية: أضف مفتاح LLM لمطابقة أعمق'}
             </span>
             <button onClick={onAnother} disabled={busy} className="btn-ghost !py-1.5 text-xs">
               <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> لوحة أخرى

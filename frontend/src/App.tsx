@@ -64,7 +64,7 @@ export default function App() {
         {status && (
           <div className="flex flex-wrap gap-2 text-xs">
             <StatusDot ok={status.aldiwan} label="الديوان" />
-            <StatusDot ok={status.llm} label={status.llm ? 'Qwen-VL' : 'بدون VLM'} />
+            <StatusDot ok={status.llm} label={status.llm ? status.vlm_model : 'بدون VLM'} />
             <StatusDot ok={!!status.index} label={status.index ? `${status.index.paintings} لوحة` : 'لا فهرس'} />
           </div>
         )}

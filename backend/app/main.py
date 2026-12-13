@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,7 +22,29 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("api")
 
 settings = get_settings()
-app = FastAPI(title="Poetry & Art", version="2.0.0")
+
+
+def _warm_up():
+    """Load the index, the embedding model and the TTS session before the first visitor needs them."""
+    try:
+        from .matching import embedder
+        from .matching.engine import get_matcher
+        get_matcher()
+        embedder.embed_query("تهيئة")
+        from .tts.recitation import get_reciter
+        get_reciter()._load()
+        log.info("warm-up done")
+    except Exception as e:  # noqa: BLE001 - warm-up is best effort
+        log.warning("warm-up skipped: %s", e)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    threading.Thread(target=_warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Poetry & Art", version="2.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
                    allow_headers=["*"])
 
