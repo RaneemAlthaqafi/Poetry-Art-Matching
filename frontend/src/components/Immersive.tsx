@@ -75,8 +75,8 @@ export function Immersive({
         <p className="mt-6 text-sm text-paper-dim">
           <span className="font-poem text-base text-gold">{poem.title}</span>
           {poem.poet && ` — ${poem.poet}`}
-          <span dir="ltr" className="mx-3 text-muted">
-            {painting.title}, {painting.artist}
+          <span className="mx-3 text-muted">
+            {painting.title_ar || painting.title} · {painting.artist_ar || painting.artist}
           </span>
         </p>
       </div>

@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 def painting_reading(p: dict) -> dict:
     """Ask the VLM to look at the painting. Metadata is given as context, the image decides."""
     s = get_settings()
-    meta = f"العنوان: {p['title']} | الفنان: {p['artist']} | التاريخ: {p['date']} | الأسلوب: {p['style']}"
+    meta = f"العنوان: {p['title']} {p.get('title_ar', '')} | الفنان: {p['artist']} | التاريخ: {p['date']} | الأسلوب: {p['style']}"
     content = [
         {"type": "image_url", "image_url": {"url": p["image"]}},
         {"type": "text", "text": f"{meta}\nصف هذه اللوحة وفق الصيغة المطلوبة."},

@@ -11,15 +11,17 @@ paid ones (OpenRouter, DashScope). Three things keep it portable:
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import httpx
-from openai import BadRequestError, OpenAI, RateLimitError
+from openai import BadRequestError, InternalServerError, OpenAI, RateLimitError
 
 from .config import get_settings
 
@@ -52,31 +54,48 @@ def _throttle():
 
 
 # -- images -------------------------------------------------------------------------------------
-@lru_cache(maxsize=256)
-def _data_url(url: str) -> str:
+def image_bytes(url: str) -> tuple[bytes, str]:
+    """Image bytes + MIME type, cached on disk so the rerank never downloads a painting twice."""
     s = get_settings()
+    path = s.cache_dir / "images" / (hashlib.sha256(url.encode()).hexdigest()[:24] + ".img")
+    if path.exists():
+        data = path.read_bytes()
+        return data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
     r = httpx.get(url, headers={"User-Agent": s.http_user_agent}, timeout=30, follow_redirects=True)
     r.raise_for_status()
     mime = r.headers.get("content-type", "image/jpeg").split(";")[0]
     if not mime.startswith("image/"):
         raise ValueError(f"not an image: {url} ({mime})")
-    return f"data:{mime};base64,{base64.b64encode(r.content).decode()}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(r.content)
+    return r.content, mime
+
+
+def _data_url(url: str) -> str:
+    data, mime = image_bytes(url)
+    return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 
 def _inline_images(content):
     if not get_settings().llm_inline_images or isinstance(content, str):
         return content
-    out = []
-    for part in content:
-        if part.get("type") == "image_url" and part["image_url"]["url"].startswith("http"):
-            part = {"type": "image_url", "image_url": {"url": _data_url(part["image_url"]["url"])}}
-        out.append(part)
-    return out
+    urls = [p["image_url"]["url"] for p in content
+            if p.get("type") == "image_url" and p["image_url"]["url"].startswith("http")]
+    with ThreadPoolExecutor(max(1, min(8, len(urls)))) as pool:    # fetch the candidates in parallel
+        inlined = dict(zip(urls, pool.map(_data_url, urls)))
+    return [{"type": "image_url", "image_url": {"url": inlined[p["image_url"]["url"]]}}
+            if p.get("type") == "image_url" and p["image_url"]["url"] in inlined else p for p in content]
 
 
 # -- JSON answers -------------------------------------------------------------------------------
+def _strip_thoughts(text: str) -> str:
+    """Drop the reasoning some models (Gemma 4) put before the answer: <thought>...</thought>."""
+    text = re.sub(r"<(thought|think)>.*?</\1>", "", text, flags=re.S)
+    return re.sub(r"^\s*<(thought|think)>.*", "", text, flags=re.S)  # unterminated: nothing usable
+
+
 def _extract_json(text: str):
-    text = text.strip()
+    text = _strip_thoughts(text).strip()
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if fence:
         text = fence.group(1)
@@ -97,6 +116,7 @@ def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temp
     """One chat call whose answer must be a JSON object. user_content may be a string or a list of
     OpenAI content parts (text + image_url) for vision models."""
     user_content = _inline_images(user_content)
+    max_tokens = max(max_tokens, get_settings().llm_min_tokens)  # room for models that think first
     variants = [
         [{"role": "system", "content": system}, {"role": "user", "content": user_content}],
         [{"role": "user", "content": _fold_system(system, user_content)}],
@@ -109,9 +129,12 @@ def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temp
                 resp = client().chat.completions.create(model=model, temperature=temperature,
                                                         max_tokens=max_tokens, messages=messages)
                 return _extract_json(resp.choices[0].message.content or "")
-            except RateLimitError as e:          # free tiers: wait and retry
+            except (ValueError, json.JSONDecodeError) as e:  # no JSON (e.g. cut off while thinking)
                 last_err = e
-                time.sleep(15 * (attempt + 1))
+                log.info("no JSON in answer (attempt %d): %s", attempt + 1, str(e)[:120])
+            except (RateLimitError, InternalServerError) as e:  # free tiers: 429 / 503 overloaded
+                last_err = e
+                time.sleep(20 * (attempt + 1))
             except BadRequestError as e:          # e.g. "system role not supported": try next variant
                 last_err = e
                 log.info("model rejected request shape, retrying without system role: %s", e)

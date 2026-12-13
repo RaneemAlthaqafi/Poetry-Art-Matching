@@ -65,7 +65,7 @@ def status():
         index = {"paintings": len(m.index), "vlm_readings": m.index.vlm_readings}
     except FileNotFoundError:
         index = None
-    return {"aldiwan": get_aldiwan().enabled, "llm": settings.llm_enabled, "vlm_model": settings.vlm_model,
+    return {"aldiwan": get_aldiwan().enabled, "llm": settings.llm_enabled, "vlm_model": settings.vlm_model, "live_model": settings.rerank_model,
             "embed_model": settings.embed_model, "index": index}
 
 

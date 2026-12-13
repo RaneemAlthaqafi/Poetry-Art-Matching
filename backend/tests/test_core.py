@@ -29,6 +29,10 @@ def test_extract_json_from_fenced_answer():
     assert _extract_json('سأجيب:\n```json\n{"best": 2, "ranking": [2, 1]}\n```') == {"best": 2, "ranking": [2, 1]}
 
 
+def test_extract_json_ignores_thought_block():
+    assert _extract_json('<thought>{"draft": 1} hmm</thought>\n```json\n{"best": 3}\n```') == {"best": 3}
+
+
 def test_reading_to_text_skips_empty_fields():
     t = reading_to_text({"scene_ar": "", "scene_en": "A night sea", "mood": ["حزين"], "time": ""})
     assert t == "الجو: حزين\nScene: A night sea"

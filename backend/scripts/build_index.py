@@ -1,15 +1,14 @@
 """Build the painting index (run once, then again whenever you add paintings).
 
-    python -m scripts.build_index --limit 2000 --workers 6
+    python -m scripts.build_index --limit 300
 
-1. fetch public-domain paintings from The Met (European Paintings + Islamic Art)
+1. fetch the world's most famous public-domain paintings (Wikidata, ranked by Wikipedia coverage)
 2. read each painting with the VLM (Qwen3-VL) into a structured Arabic/English description.
    Results are appended to data/cache/painting_readings.jsonl, so an interrupted run resumes.
    Without LLM_API_KEY (or with --no-vlm) the museum's title, tags and metadata are used instead.
 3. embed every reading and save data/index/{paintings.json, embeddings.npy}
 
-Cost: ~1.1k input + ~350 output tokens per painting; 2,000 paintings with qwen3-vl-8b on
-OpenRouter is well under one US dollar.
+Cost: free with Gemma 4 on Google AI Studio (one call per painting, throttled by LLM_RPM).
 """
 from __future__ import annotations
 
@@ -24,8 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np  # noqa: E402
 
-from app.art.sources import fetch_paintings  # noqa: E402
+from app.art.famous import fetch_famous  # noqa: E402
 from app.config import get_settings  # noqa: E402
+from app.llm import image_bytes  # noqa: E402
 from app.matching import embedder  # noqa: E402
 from app.matching.prompts import reading_to_text  # noqa: E402
 from app.matching.readings import metadata_reading, painting_reading  # noqa: E402
@@ -34,20 +34,27 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("build_index")
 
 
+def _safe_fetch(url: str):
+    try:
+        image_bytes(url)
+    except Exception as e:  # noqa: BLE001 - a missing thumbnail is fetched later on demand
+        log.warning("thumbnail %s: %s", url[-60:], e)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limit", type=int, default=4000)
-    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--limit", type=int, default=300, help="most famous N paintings")
+    ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--no-vlm", action="store_true", help="metadata readings only (free, weaker)")
     ap.add_argument("--refetch", action="store_true", help="download the painting list again")
     args = ap.parse_args()
     s = get_settings()
 
-    raw_path = s.cache_dir / "met_paintings.json"
+    raw_path = s.cache_dir / "famous_paintings.json"
     if raw_path.exists() and not args.refetch:
         paintings = json.loads(raw_path.read_text("utf-8"))[: args.limit]
     else:
-        paintings = fetch_paintings(args.limit)
+        paintings = fetch_famous(max(args.limit, 300))[: args.limit]
         raw_path.write_text(json.dumps(paintings, ensure_ascii=False), "utf-8")
     log.info("%d paintings", len(paintings))
 
@@ -85,6 +92,9 @@ def main():
 
     (s.index_dir / "paintings.json").write_text(json.dumps(paintings, ensure_ascii=False), "utf-8")
     np.save(s.index_dir / "embeddings.npy", vecs)
+    # pre-download the small images the live rerank sends to the model, so matches stay fast
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda p: _safe_fetch(p.get("thumb") or p["image"]), paintings))
     n_vlm = sum(1 for p in paintings if p["reading"].get("source") != "metadata")
     log.info("index saved: %d paintings, %d VLM readings, dim %d", len(paintings), n_vlm, vecs.shape[1])
 

@@ -47,10 +47,13 @@ export function MatchView({
         </div>
         <div className="space-y-3 px-6 py-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div dir="ltr" className="text-left">
-              <h3 className="text-xl font-medium text-paper">{painting.title}</h3>
+            <div>
+              {painting.title_ar && <h3 className="font-poem text-2xl text-paper">{painting.title_ar}</h3>}
+              <p dir="ltr" className={`text-right ${painting.title_ar ? 'text-sm text-paper-dim' : 'text-xl font-medium text-paper'}`}>
+                {painting.title}
+              </p>
               <p className="text-sm text-paper-dim">
-                {painting.artist}
+                {painting.artist_ar || painting.artist}
                 {painting.date ? ` · ${painting.date}` : ''}
                 {painting.style ? ` · ${painting.style}` : ''}
               </p>
@@ -89,7 +92,7 @@ export function MatchView({
               className={`group relative aspect-square overflow-hidden rounded-xl border transition ${
                 p.id === painting.id ? 'border-gold' : 'border-line/60 opacity-70 hover:opacity-100'
               }`}
-              title={`${p.title} — ${p.artist}`}
+              title={`${p.title_ar || p.title} — ${p.artist_ar || p.artist}`}
             >
               <img
                 src={p.thumb || p.image}

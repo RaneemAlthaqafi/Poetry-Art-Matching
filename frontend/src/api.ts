@@ -44,7 +44,10 @@ export interface Reading {
 export interface Painting {
   id: string
   title: string
+  title_ar?: string
   artist: string
+  artist_ar?: string
+  fame?: number
   date: string
   style: string
   medium: string

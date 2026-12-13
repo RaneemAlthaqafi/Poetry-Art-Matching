@@ -44,6 +44,10 @@ class PaintingIndex:
         self.paintings: list[dict] = json.loads(meta_path.read_text("utf-8"))
         self.vectors: np.ndarray = np.load(vec_path)
         self.by_id = {p["id"]: i for i, p in enumerate(self.paintings)}
+        self.hidden = np.array([(p.get("reading") or {}).get("family_friendly") is False
+                                for p in self.paintings], dtype=bool)
+        fame = np.array([p.get("fame") or 0 for p in self.paintings], dtype=np.float32)
+        self.fame_bonus = (0.04 * np.log1p(fame) / np.log1p(max(fame.max(), 1))).astype(np.float32)
         self.vlm_readings = sum(1 for p in self.paintings if (p.get("reading") or {}).get("source") != "metadata")
         log.info("painting index: %d paintings (%d with VLM readings)", len(self.paintings), self.vlm_readings)
 
@@ -81,6 +85,10 @@ class Matcher:
                 scores[i] += 0.025 * len(want_themes & _tags(r, "themes")) \
                     + 0.015 * len(want_feel & _tags(r, "mood", "emotions")) \
                     + 0.01 * len(want_sym & _tags(r, "symbols"))
+        # famous works get a small lift, so between two equally fitting paintings the one visitors
+        # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
+        scores += self.index.fame_bonus
+        scores[self.index.hidden] = -np.inf          # explicit works flagged by the VLM at indexing
         order = np.argsort(-scores)
         out = []
         for i in order:
@@ -100,10 +108,10 @@ class Matcher:
         for n, (i, _) in enumerate(top, 1):
             p = self.index.paintings[i]
             img = p.get("thumb") or p["image"]
-            content.append({"type": "text", "text": f"لوحة {n}: «{p['title']}» — {p['artist']}"})
+            content.append({"type": "text", "text": f"لوحة {n}: «{p.get('title_ar') or p['title']}» — {p['artist']}"})
             content.append({"type": "image_url", "image_url": {"url": img}})
         try:
-            ans = chat_json(self.s.vlm_model, RERANK_SYSTEM, content, max_tokens=400, temperature=0.2)
+            ans = chat_json(self.s.rerank_model, RERANK_SYSTEM, content, max_tokens=400, temperature=0.2)
             ranking = [int(x) for x in ans.get("ranking") or [ans.get("best")] if str(x).isdigit()]
             best = int(ans.get("best") or ranking[0])
             ordered = [best] + [r for r in ranking if r != best] + \
@@ -142,7 +150,8 @@ class Matcher:
 
     @staticmethod
     def _public(p: dict, score: float) -> dict:
-        keys = ("id", "title", "artist", "date", "style", "medium", "image", "thumb", "image_large", "lqip",
+        keys = ("id", "title", "title_ar", "artist", "artist_ar", "fame", "date", "style", "medium", "image",
+                "thumb", "image_large", "lqip",
                 "width", "height", "link", "source")
         out = {k: p.get(k) for k in keys}
         r = p.get("reading") or {}
