@@ -1,0 +1,172 @@
+/**
+ * Ambient rain and fire for the immersive view, synthesised with the Web Audio API: no audio files,
+ * no licences, nothing to download. Rain is band-passed noise plus random drops; fire is a low
+ * rumble plus random crackles.
+ */
+export type Ambience = 'rain' | 'fire'
+
+function noiseBuffer(ctx: AudioContext, seconds = 3, brown = false) {
+  const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
+  const d = buf.getChannelData(0)
+  let last = 0
+  for (let i = 0; i < d.length; i++) {
+    const w = Math.random() * 2 - 1
+    if (brown) {
+      last = (last + 0.02 * w) / 1.02
+      d[i] = last * 3.5
+    } else d[i] = w
+  }
+  return buf
+}
+
+export class AmbienceSound {
+  private ctx: AudioContext | null = null
+  private nodes = new Map<Ambience, { gain: GainNode; stop: () => void }>()
+
+  private context() {
+    if (!this.ctx) this.ctx = new AudioContext()
+    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    return this.ctx
+  }
+
+  start(kind: Ambience, volume = 0.5) {
+    if (this.nodes.has(kind)) return
+    const ctx = this.context()
+    const out = ctx.createGain()
+    out.gain.value = 0
+    out.gain.linearRampToValueAtTime(volume, ctx.currentTime + 1.5)
+    out.connect(ctx.destination)
+
+    const bed = ctx.createBufferSource()
+    bed.buffer = noiseBuffer(ctx, 4, kind === 'fire')
+    bed.loop = true
+    const filter = ctx.createBiquadFilter()
+    if (kind === 'rain') {
+      filter.type = 'bandpass'
+      filter.frequency.value = 2400
+      filter.Q.value = 0.6
+    } else {
+      filter.type = 'lowpass'
+      filter.frequency.value = 500
+    }
+    const bedGain = ctx.createGain()
+    bedGain.gain.value = kind === 'rain' ? 0.35 : 0.9
+    bed.connect(filter).connect(bedGain).connect(out)
+    bed.start()
+
+    // drops (rain) or crackles (fire): short filtered noise bursts at random moments
+    const burst = noiseBuffer(ctx, 0.05)
+    let timer = 0
+    const tick = () => {
+      const n = kind === 'rain' ? 3 : 1
+      for (let i = 0; i < n; i++) {
+        const src = ctx.createBufferSource()
+        src.buffer = burst
+        const f = ctx.createBiquadFilter()
+        f.type = kind === 'rain' ? 'highpass' : 'bandpass'
+        f.frequency.value = kind === 'rain' ? 3000 + Math.random() * 3000 : 1200 + Math.random() * 2500
+        const g = ctx.createGain()
+        const t = ctx.currentTime + Math.random() * 0.1
+        const peak = kind === 'rain' ? 0.05 + Math.random() * 0.08 : 0.15 + Math.random() * 0.45
+        g.gain.setValueAtTime(peak, t)
+        g.gain.exponentialRampToValueAtTime(0.001, t + (kind === 'rain' ? 0.03 : 0.04 + Math.random() * 0.06))
+        src.connect(f).connect(g).connect(out)
+        src.start(t)
+      }
+      timer = window.setTimeout(tick, kind === 'rain' ? 30 + Math.random() * 60 : 80 + Math.random() * 400)
+    }
+    tick()
+
+    this.nodes.set(kind, {
+      gain: out,
+      stop: () => {
+        window.clearTimeout(timer)
+        out.gain.cancelScheduledValues(ctx.currentTime)
+        out.gain.setValueAtTime(out.gain.value, ctx.currentTime)
+        out.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.8)
+        window.setTimeout(() => {
+          bed.stop()
+          out.disconnect()
+        }, 900)
+      },
+    })
+  }
+
+  stop(kind: Ambience) {
+    this.nodes.get(kind)?.stop()
+    this.nodes.delete(kind)
+  }
+
+  stopAll() {
+    for (const k of [...this.nodes.keys()]) this.stop(k)
+  }
+}
+
+/** Rain streaks and rising embers drawn on a canvas over the painting. */
+export function runParticles(canvas: HTMLCanvasElement, kinds: () => Set<Ambience>) {
+  const ctx = canvas.getContext('2d')!
+  let w = 0
+  let h = 0
+  const resize = () => {
+    w = canvas.width = canvas.clientWidth * devicePixelRatio
+    h = canvas.height = canvas.clientHeight * devicePixelRatio
+  }
+  resize()
+  window.addEventListener('resize', resize)
+
+  type P = { x: number; y: number; v: number; l: number; life: number; size: number }
+  const rain: P[] = []
+  const embers: P[] = []
+  let raf = 0
+  const frame = () => {
+    const active = kinds()
+    ctx.clearRect(0, 0, w, h)
+    if (active.has('rain')) {
+      while (rain.length < 260) rain.push({ x: Math.random() * w, y: Math.random() * -h, v: 14 + Math.random() * 10, l: 14 + Math.random() * 18, life: 0, size: 1 })
+    }
+    ctx.strokeStyle = 'rgba(200, 215, 235, 0.35)'
+    ctx.lineWidth = 1 * devicePixelRatio
+    ctx.beginPath()
+    for (let i = rain.length - 1; i >= 0; i--) {
+      const p = rain[i]
+      p.y += p.v * devicePixelRatio
+      p.x -= 1.5 * devicePixelRatio
+      ctx.moveTo(p.x, p.y)
+      ctx.lineTo(p.x + 2 * devicePixelRatio, p.y - p.l * devicePixelRatio)
+      if (p.y > h) {
+        if (active.has('rain')) {
+          p.y = Math.random() * -60
+          p.x = Math.random() * w * 1.1
+        } else rain.splice(i, 1)
+      }
+    }
+    ctx.stroke()
+
+    if (active.has('fire')) {
+      const g = ctx.createLinearGradient(0, h, 0, h * 0.55)
+      g.addColorStop(0, 'rgba(255, 120, 40, 0.22)')
+      g.addColorStop(1, 'rgba(255, 120, 40, 0)')
+      ctx.fillStyle = g
+      ctx.fillRect(0, h * 0.55, w, h * 0.45)
+      if (embers.length < 90 && Math.random() < 0.6)
+        embers.push({ x: Math.random() * w, y: h + 10, v: 0.8 + Math.random() * 1.6, l: 0, life: 1, size: 1 + Math.random() * 2.2 })
+    }
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const p = embers[i]
+      p.y -= p.v * devicePixelRatio
+      p.x += Math.sin(p.y / 40) * 0.6 * devicePixelRatio
+      p.life -= 0.004
+      ctx.fillStyle = `rgba(255, ${150 + Math.floor(Math.random() * 60)}, 60, ${Math.max(0, p.life)})`
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, p.size * devicePixelRatio, 0, Math.PI * 2)
+      ctx.fill()
+      if (p.life <= 0 || p.y < h * 0.15) embers.splice(i, 1)
+    }
+    raf = requestAnimationFrame(frame)
+  }
+  raf = requestAnimationFrame(frame)
+  return () => {
+    cancelAnimationFrame(raf)
+    window.removeEventListener('resize', resize)
+  }
+}

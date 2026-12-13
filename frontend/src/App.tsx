@@ -1,4 +1,4 @@
-import { Loader2, Palette, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Loader2, Palette, Wand2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
@@ -17,6 +17,7 @@ export default function App() {
   const [matching, setMatching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [immersive, setImmersive] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(true)
   const rec = useRecitation(poem?.verses ?? null)
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export default function App() {
 
   const pick = (p: Poem) => {
     setPoem(p)
+    setPickerOpen(false)
     setResult(null)
     setPainting(null)
     setSeen([])
@@ -71,12 +73,24 @@ export default function App() {
       </header>
 
       <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <section className="space-y-5">
-          <PoemPicker aldiwan={!!status?.aldiwan} onPick={pick} />
-          {poem && <PoemView poem={poem} rec={rec} compact={!!result} />}
+        <section className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+          {poem && !pickerOpen ? (
+            <button
+              onClick={() => setPickerOpen(true)}
+              className="panel flex w-full items-center justify-between px-5 py-3 text-sm text-paper-dim transition hover:border-gold/50"
+            >
+              <span className="flex items-center gap-2">
+                <BookOpen size={15} className="text-gold" /> اختر قصيدة أخرى
+              </span>
+              <ChevronDown size={16} />
+            </button>
+          ) : (
+            <PoemPicker aldiwan={!!status?.aldiwan} onPick={pick} />
+          )}
+          {poem && <PoemView poem={poem} rec={rec} />}
         </section>
 
-        <section>
+        <section className="lg:sticky lg:top-6 lg:self-start">
           <AnimatePresence mode="wait">
             {matching && !result ? (
               <motion.div key="loading" {...fade} className="panel grid min-h-[60vh] place-items-center">
@@ -102,8 +116,8 @@ export default function App() {
                   <Wand2 className="mx-auto text-gold/70" size={30} />
                   <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
                   <p className="mt-3 text-sm leading-7 text-muted">
-                    يقرأ النموذج صور القصيدة ومشاعرها، ثم يتأمل آلاف اللوحات الأوروبية والمنمنمات الإسلامية من متحف
-                    المتروبوليتان ليختار أقربها إلى روحها، ويشرح لك السبب.
+                    يقرأ النموذج صور القصيدة ومشاعرها، ثم يتأمل أشهر لوحات العالم ليختار أقربها إلى روحها،
+                    ويشرح لك السبب.
                   </p>
                 </div>
               </motion.div>
@@ -125,8 +139,8 @@ export default function App() {
           الديوان
         </a>{' '}
         · اللوحات من{' '}
-        <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access" className="text-paper-dim hover:text-gold" target="_blank">
-          The Met Open Access
+        <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
+          ويكيميديا كومنز
         </a>{' '}
         (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
       </footer>

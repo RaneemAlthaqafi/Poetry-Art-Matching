@@ -56,7 +56,7 @@ SELECT ?item ?sitelinks ?image WHERE {
 """
 # Step 2, in batches: titles (English + Arabic), creator, dates, collection, movement.
 DETAIL_QUERY = """
-SELECT ?item ?label_en ?label_ar ?creatorLabel ?creator_ar ?death ?inception ?collectionLabel ?movementLabel WHERE {
+SELECT ?item ?label_en ?label_ar ?creatorLabel ?creator_ar ?death ?inception ?collection ?collectionLabel ?movementLabel WHERE {
   VALUES ?item { %(items)s }
   OPTIONAL { ?item rdfs:label ?label_en FILTER(LANG(?label_en) = "en") }
   OPTIONAL { ?item rdfs:label ?label_ar FILTER(LANG(?label_ar) = "ar") }
@@ -127,6 +127,11 @@ def working_image(http: httpx.Client, qid: str, file_url: str) -> str | None:
     return None
 
 
+def _clean_title(t: str) -> str:
+    """'ليلة النجوم (لوحة)' / 'The Kiss (painting)' -> drop the disambiguation suffix."""
+    return re.sub(r"\s*\((لوحة|لوحة فنية|painting|Klimt|Van Gogh)\)\s*$", "", t, flags=re.I).strip()
+
+
 def _year(v: str | None) -> int | None:
     m = re.match(r"^(-?\d{1,4})", (v or "").lstrip("+"))
     return int(m.group(1)) if m else None
@@ -165,8 +170,11 @@ def fetch_famous(limit: int = 2500, min_links: int = 3) -> list[dict]:
                 g = lambda k: (b.get(k) or {}).get("value")  # noqa: E731
                 qid = g("item").rsplit("/", 1)[-1]
                 d = info.setdefault(qid, {"movements": []})
-                for k in ("label_en", "label_ar", "creatorLabel", "creator_ar", "collectionLabel"):
+                for k in ("label_en", "label_ar", "creatorLabel", "creator_ar"):
                     d.setdefault(k, g(k))
+                coll = (g("collection") or "").rsplit("/", 1)[-1]
+                if coll in MUSEUMS and "museum" not in d:      # the museum, not a former owner
+                    d["museum"] = g("collectionLabel") or MUSEUMS[coll]
                 d["death"] = max(filter(None, [d.get("death"), _year(g("death"))]), default=None)
                 d.setdefault("made", _year(g("inception")))
                 if g("movementLabel") and g("movementLabel") not in d["movements"]:
@@ -187,9 +195,9 @@ def fetch_famous(limit: int = 2500, min_links: int = 3) -> list[dict]:
                     continue
                 out[qid] = {
                     "id": f"wd-{qid}",
-                    "source": d.get("collectionLabel") or "Wikimedia Commons",
-                    "title": title,
-                    "title_ar": d.get("label_ar") or "",
+                    "source": d.get("museum") or "Wikimedia Commons",
+                    "title": _clean_title(title),
+                    "title_ar": _clean_title(d.get("label_ar") or ""),
                     "artist": d.get("creatorLabel") or "",
                     "artist_ar": d.get("creator_ar") or "",
                     "date": str(made) if made else "",
