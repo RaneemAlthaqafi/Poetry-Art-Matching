@@ -23,6 +23,12 @@ export interface PoemSummary {
   url: string
 }
 
+export interface Poet {
+  id: number
+  name: string
+  era: string
+}
+
 export interface Reading {
   scene_ar?: string
   scene_en?: string
@@ -107,7 +113,9 @@ export const api = {
   samples: () => req<Poem[]>('/api/samples'),
   eras: () => req<{ id: number; name: string }[]>('/api/eras'),
   search: (q: string, where = 'all') =>
-    req<PoemSummary[]>(`/api/poems/search?q=${encodeURIComponent(q)}&where=${where}`),
+    req<{ poems: PoemSummary[]; poets: Poet[] }>(`/api/poems/search?q=${encodeURIComponent(q)}&where=${where}`),
+  poetPoems: (id: number, page = 1) =>
+    req<{ poems: PoemSummary[]; meta: { total?: number; last_page?: number } }>(`/api/poets/${id}/poems?page=${page}`),
   poem: (id: number) => req<Poem>(`/api/poems/${id}`),
   random: (eraId?: number) => req<Poem>(`/api/poems/random${eraId ? `?era_id=${eraId}` : ''}`),
   match: (verses: Verse[], exclude: string[] = []) =>

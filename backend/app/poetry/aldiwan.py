@@ -113,7 +113,10 @@ class AldiwanClient:
         return self._get("/poems", page=page, per_page=per_page, poet_id=poet_id, era_id=era_id, meter=meter)
 
     def search(self, q: str, where: str = "all", per_page: int = 20) -> dict:
-        return self._get("/search", q=q, type="poems", per_page=per_page, include="match", **{"in": where})
+        return self._get("/search", q=q, type="all", per_page=per_page, include="match", **{"in": where})
+
+    def poet_poems(self, poet_id: int, page: int = 1, per_page: int = 50) -> dict:
+        return self._get(f"/poets/{poet_id}/poems", page=page, per_page=per_page)
 
     # -- full text (counts against the full-text quota) ------------------------------------------
     def poem(self, poem_id: int) -> dict:

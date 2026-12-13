@@ -88,7 +88,15 @@ def meters():
 @app.get("/api/poems/search")
 def search(q: str = Query(min_length=2, max_length=100), where: str = Query("all", pattern="^(titles|verses|all)$")):
     data = _aldiwan_call(get_aldiwan().search, q, where)["data"]
-    return [normalize_summary(p) for p in data.get("poems", [])]
+    return {"poems": [normalize_summary(p) for p in data.get("poems", [])],
+            "poets": [{"id": p["id"], "name": p["name"], "era": (p.get("era") or {}).get("name") or ""}
+                      for p in data.get("poets", [])]}
+
+
+@app.get("/api/poets/{poet_id}/poems")
+def poet_poems(poet_id: int, page: int = Query(1, ge=1, le=1000)):
+    d = _aldiwan_call(get_aldiwan().poet_poems, poet_id, page)
+    return {"poems": [normalize_summary(p) for p in d["data"]], "meta": d.get("meta", {})}
 
 
 @app.get("/api/poems/random")

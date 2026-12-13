@@ -1,6 +1,6 @@
 import { BookOpen, Dices, Feather, Loader2, PenLine, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api, parseVerses, type Poem, type PoemSummary } from '../api'
+import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api'
 
 type Tab = 'diwan' | 'samples' | 'write'
 
@@ -41,6 +41,8 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
   const [q, setQ] = useState('')
   const [where, setWhere] = useState<'all' | 'titles' | 'verses'>('all')
   const [results, setResults] = useState<PoemSummary[] | null>(null)
+  const [poets, setPoets] = useState<Poet[]>([])
+  const [poet, setPoet] = useState<Poet | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [eras, setEras] = useState<{ id: number; name: string }[]>([])
@@ -79,7 +81,13 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (q.trim().length >= 2) run(async () => setResults(await api.search(q.trim(), where)), 'search')
+          if (q.trim().length >= 2)
+            run(async () => {
+              const r = await api.search(q.trim(), where)
+              setPoet(null)
+              setPoets(r.poets)
+              setResults(r.poems)
+            }, 'search')
         }}
         className="flex items-center gap-2 rounded-full border border-line bg-ink px-4 focus-within:border-gold/60"
       >
@@ -125,6 +133,29 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
         </button>
       </div>
       {error && <p className="text-sm text-rose">{error}</p>}
+      {poets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted">شعراء:</span>
+          {poets.slice(0, 8).map((pt) => (
+            <button
+              key={pt.id}
+              disabled={!!busy}
+              onClick={() =>
+                run(async () => {
+                  setPoet(pt)
+                  setResults((await api.poetPoems(pt.id)).poems)
+                }, `poet-${pt.id}`)
+              }
+              className={`chip transition hover:border-gold/60 hover:text-paper ${poet?.id === pt.id ? 'border-gold/60 text-gold' : ''}`}
+            >
+              {busy === `poet-${pt.id}` && <Loader2 size={11} className="animate-spin" />}
+              {pt.name}
+              {pt.era && <span className="text-muted">· {pt.era}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {poet && <p className="text-xs text-muted">قصائد {poet.name}</p>}
       {results && (
         <ul className="scrollbar-thin max-h-80 space-y-1 overflow-y-auto pe-1">
           {results.length === 0 && <li className="py-6 text-center text-sm text-muted">لا نتائج</li>}
