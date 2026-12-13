@@ -155,6 +155,9 @@ def recite(body: ReciteIn):
     if not verses:
         raise HTTPException(400, {"code": "empty_poem", "message": "لا يوجد نص لإلقائه"})
 
+    from .poetry.gender import poet_is_woman
+    woman = poet_is_woman(body.poet)  # a woman's poem in a woman's voice
+
     if settings.tts_engine == "gemini":
         from .tts.gemini_tts import TTSUnavailable, get_gemini_reciter
         g = get_gemini_reciter()
@@ -167,8 +170,6 @@ def recite(body: ReciteIn):
             except Exception as e:  # noqa: BLE001 - a missing mood only makes the note plainer
                 log.warning("no poem reading for recitation: %s", e)
             try:
-                from .poetry.gender import poet_is_woman
-                woman = poet_is_woman(body.poet)  # a woman's poem in a woman's voice
                 key, segs = g.recite(verses, body.speed, mood, emotions, woman)
                 return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs],
                         "engine": "gemini"}
@@ -177,7 +178,7 @@ def recite(body: ReciteIn):
 
     from .tts.recitation import get_reciter
     try:
-        key, segs = get_reciter().recite(verses, body.speed)
+        key, segs = get_reciter().recite(verses, body.speed, woman)
     except ValueError as e:
         raise HTTPException(400, {"code": "tts_failed", "message": str(e)})
     return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs], "engine": "tiny-voca"}

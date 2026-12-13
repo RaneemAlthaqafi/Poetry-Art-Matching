@@ -63,3 +63,13 @@ def test_women_poets_known_without_llm():
     assert poet_is_woman("نازك الملائكة")
     assert poet_is_woman("حفصة بنت الحاج الركونية")
     assert not poet_is_woman("")
+
+
+def test_waqf_pausal_forms():
+    from app.tts.recitation import waqf
+    assert waqf("سُدولَهُ") == "سُدولَهْ"
+    assert waqf("أَعجازاً") == "أَعجازا"
+    assert waqf("رَحمَةٌ") == "رَحمَهْ"
+    assert waqf("لِيَبتَلي") == "لِيَبتَلي"      # long vowel stays
+    assert waqf("بِكَلكَلِ") == "بِكَلكَلْ"
+    assert waqf("الحَقُّ") == "الحَقّْ"
