@@ -43,42 +43,15 @@ def diacritic_ratio(text: str) -> float:
     return marks / letters if letters else 0.0
 
 
-_HARAKAT = "\u064B\u064C\u064D\u064E\u064F\u0650\u0652"   # tanween, short vowels, sukun (not shadda)
-
-
-def waqf(word: str) -> str:
-    """The pausal form a reciter stops on: the final short vowel or tanween is dropped (sukun);
-    tanween fath over alif is read as a long a; taa marbuta stops as h. «سُدولَهُ» -> «سُدولَهْ»,
-    «أَعجازاً» -> «أَعجازا», «رَحمَةٌ» -> «رَحمَهْ». Long vowels at the end (لِيَبتَلي) stay."""
-    w = word.rstrip()
-    if not w:
-        return w
-    core = w.rstrip(_HARAKAT + "\u0651")
-    marks = w[len(core):]
-    shadda = "\u0651" if "\u0651" in marks else ""
-    if "\u064B" in marks or core.endswith(("ا\u064B", "ى\u064B")):          # ـًا / ـاً
-        return core.replace("\u064B", "")
-    if core.endswith("ة"):
-        return core[:-1] + "ه\u0652"
-    if core[-1:] in "اىوي" and not shadda:                                   # long vowel: nothing to drop
-        return core
-    return core + shadda + "\u0652"
-
-
-def _phonemize(text: str, pausal_end: bool = False) -> tuple[list[int], list[int]]:
+def _phonemize(text: str) -> tuple[list[int], list[int]]:
     """text -> (token ids, stress). Same mapping as tiny_voca_ar.text.phonemize, but vowelled text
-    skips the diacritizer. pausal_end: stop on the last word as a reciter does (waqf)."""
+    skips the diacritizer. The last word keeps its vowel as written."""
     text = expand_numbers(text)
     parts = af.split_phrases(text)
     if not parts:
         raise tv_text.NothingToPronounce(text)
     phrases = [p for p, _ in parts]
     diacritized = phrases if diacritic_ratio(text) >= 0.45 else tv_text._diacritized(phrases)
-    if pausal_end and diacritized:
-        words = diacritized[-1].split()
-        if words:
-            words[-1] = waqf(words[-1])
-            diacritized = [*diacritized[:-1], " ".join(words)]
     res = af.phonemize(text, diacritized)
     symbols, stress = [], []
     for x in res.phones:
@@ -122,8 +95,8 @@ class Reciter:
             log.info("tiny-voca-arabic loaded from %s", path)
         return self._session
 
-    def _run(self, text: str, speed: float, shift: float, rng: float, pausal_end: bool) -> np.ndarray:
-        ids, stress = _phonemize(text, pausal_end)
+    def _run(self, text: str, speed: float, shift: float, rng: float) -> np.ndarray:
+        ids, stress = _phonemize(text)
         if len(ids) > MAX_TOKENS:
             raise _TooLong
         one = lambda v: np.array([v], dtype=np.float32)
@@ -134,22 +107,22 @@ class Reciter:
                 "pitch_shift": one(shift), "pitch_range": one(rng)})
         return np.asarray(audio[0], dtype=np.float32)
 
-    def _say(self, text: str, voice: dict, speed_factor: float, pausal_end: bool) -> np.ndarray:
+    def _say(self, text: str, voice: dict, speed_factor: float) -> np.ndarray:
         """One phrase in the chosen voice. The model has a single voice (about 256 Hz); a deeper voice
         lowers pitch and formants together: generate faster and higher, then play back slower."""
         formant = float(voice["formant"])
         shift = math.log(voice["pitch_hz"] / BASE_PITCH_HZ) - math.log(formant)
         speed = voice["speed"] * speed_factor / formant
         try:
-            audio = self._run(text, speed, shift, voice["range"], pausal_end)
+            audio = self._run(text, speed, shift, voice["range"])
         except _TooLong:                # very long line: split at the middle word
             words = text.split()
             if len(words) < 2:
                 raise
             mid = len(words) // 2
-            return np.concatenate([self._say(" ".join(words[:mid]), voice, speed_factor, False),
+            return np.concatenate([self._say(" ".join(words[:mid]), voice, speed_factor),
                                    np.zeros(int(0.15 * SAMPLE_RATE), np.float32),
-                                   self._say(" ".join(words[mid:]), voice, speed_factor, pausal_end)])
+                                   self._say(" ".join(words[mid:]), voice, speed_factor)])
         if formant != 1.0:
             audio = resample_poly(audio, 100, int(round(100 * formant))).astype(np.float32)
         return audio
@@ -160,11 +133,11 @@ class Reciter:
     def recite(self, verses: list[list[str]], speed: float | None = None,
                woman: bool = False) -> tuple[str, list[Segment]]:
         """verses: [[صدر, عجز], ...] (one item for free verse). Each verse is said in one breath, the
-        two halves joined by a short pause and the last word in pausal form (waqf). Returns (cache key,
+        two halves joined by a short pause, the last word with its vowel as written. Returns (cache key,
         segments); the WAV is at audio_path(key)."""
         voice = self.s.tts_voice_female if woman else self.s.tts_voice_male
         speed_factor = (speed or 0.92) / 0.92
-        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, "verse-waqf-2"],
+        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, "verse-3"],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
@@ -177,7 +150,7 @@ class Reciter:
             if not halves:
                 continue
             try:
-                audio = self._say(" ، ".join(halves), voice, speed_factor, pausal_end=True)
+                audio = self._say(" ، ".join(halves), voice, speed_factor)
             except tv_text.NothingToPronounce:
                 continue
             for pi, (a, b) in enumerate(segment(audio, halves)):
