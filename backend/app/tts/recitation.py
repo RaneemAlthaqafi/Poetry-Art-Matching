@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import fftconvolve, resample_poly
+from scipy.signal import resample_poly
 
 from ..config import get_settings
 from .tiny_voca_ar import arabic_frontend as af
@@ -164,7 +164,7 @@ class Reciter:
         segments); the WAV is at audio_path(key)."""
         voice = self.s.tts_voice_female if woman else self.s.tts_voice_male
         speed_factor = (speed or 0.92) / 0.92
-        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, self.s.tts_reverb, "verse-waqf-1"],
+        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, "verse-waqf-2"],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
@@ -187,7 +187,7 @@ class Reciter:
             t += (len(audio) + len(gap)) / SAMPLE_RATE
         if not segs:
             raise ValueError("nothing to recite")
-        audio = _hall(np.concatenate(pieces), self.s.tts_reverb)
+        audio = np.concatenate(pieces)
         peak = float(np.max(np.abs(audio))) or 1.0
         audio = (audio / peak * 0.9).astype(np.float32)
         buf = io.BytesIO()
@@ -199,24 +199,6 @@ class Reciter:
 
 class _TooLong(Exception):
     pass
-
-
-def _hall(audio: np.ndarray, wet: float) -> np.ndarray:
-    """A light hall echo: the recitation sounds like it is heard in a large room, not a booth."""
-    if wet <= 0:
-        return audio
-    rng = np.random.default_rng(7)
-    n = int(1.4 * SAMPLE_RATE)
-    t = np.arange(n) / SAMPLE_RATE
-    ir = rng.standard_normal(n) * np.exp(-t * 6.9 / 1.3)          # about 1.3 s to fade by 60 dB
-    ir = np.convolve(ir, np.ones(6) / 6, mode="same")               # soften the highs a little
-    ir[: int(0.025 * SAMPLE_RATE)] = 0                              # 25 ms before the first reflections
-    ir /= np.sqrt(np.sum(ir ** 2))
-    tail = fftconvolve(audio, ir)[: len(audio) + n]
-    out = np.zeros(len(tail), np.float32)
-    out[: len(audio)] += audio
-    out += wet * tail.astype(np.float32)
-    return out
 
 
 _reciter: Reciter | None = None

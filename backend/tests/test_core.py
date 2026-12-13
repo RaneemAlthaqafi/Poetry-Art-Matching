@@ -45,7 +45,7 @@ def test_diacritic_ratio():
 
 def test_segment_finds_pauses():
     import numpy as np
-    from app.tts.gemini_tts import SAMPLE_RATE, segment
+    from app.tts.timing import SAMPLE_RATE, segment
     rng = np.random.default_rng(0)
     speech = lambda s: rng.uniform(-0.5, 0.5, int(s * SAMPLE_RATE)).astype(np.float32)
     quiet = lambda s: np.zeros(int(s * SAMPLE_RATE), dtype=np.float32)

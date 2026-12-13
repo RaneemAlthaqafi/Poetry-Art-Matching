@@ -43,20 +43,11 @@ class Settings(BaseSettings):
     http_user_agent: str = "PoetryArtMatching/2.0 (+https://github.com/RaneemAlthaqafi/Poetry-Art-Matching)"
 
     # --- TTS -------------------------------------------------------------------------------------
-    # gemini: Gemini TTS on the AI Studio key (free tier), directed to recite with feeling; falls
-    # back to tiny-voca when the key is missing or the quota is spent. tiny: tiny-voca only.
-    tts_engine: str = "tiny"
-    gemini_tts_model: str = "gemini-3.1-flash-tts-preview"
-    gemini_tts_voice: str = "Charon"   # deep and resonant; others: Orus, Alnilam, Algenib, Gacrux
-    gemini_tts_voice_female: str = "Kore"  # for poems by women poets
-    # each model has its own free daily quota (10 requests), so a second model doubles it
-    gemini_tts_fallback_models: list[str] = ["gemini-2.5-flash-preview-tts"]
     tts_repo: str = "oddadmix/tiny-voca-arabic"
     # tiny-voca has one voice; these shape it. pitch_hz: median pitch; formant < 1 gives a larger,
     # deeper vocal tract (a man's voice, not a woman's voice pushed down); range: intonation.
-    tts_voice_male: dict = {"pitch_hz": 104, "formant": 0.80, "speed": 0.80, "range": 1.35}
-    tts_voice_female: dict = {"pitch_hz": 215, "formant": 1.0, "speed": 0.86, "range": 1.25}
-    tts_reverb: float = 0.16       # light hall echo
+    tts_voice_male: dict = {"pitch_hz": 116, "formant": 0.84, "speed": 0.86, "range": 1.25}
+    tts_voice_female: dict = {"pitch_hz": 219, "formant": 1.0, "speed": 0.88, "range": 1.25}
     tts_threads: int = 2
 
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
