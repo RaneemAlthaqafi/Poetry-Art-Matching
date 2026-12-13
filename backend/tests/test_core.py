@@ -64,3 +64,11 @@ def test_women_poets_known_without_llm():
     assert poet_is_woman("حفصة بنت الحاج الركونية")
     assert not poet_is_woman("")
 
+
+
+def test_poetry_phones_keep_vowels():
+    from app.tts.tiny_voca_ar import arabic_frontend as af
+    show = lambda t: af.show(af.phonemize(t, [p for p, _ in af.split_phrases(t)], poetry=True))
+    assert show("سُدولَهُ").replace("ˈ", "") == "suduːlahuː"        # implied long vowel; rhyme vowel said long
+    assert "anwaː" in show("أَنواعِ")                                 # و before alif stays a consonant
+    assert show("أَرخى سُدولَهُ ، عَلَيَّ").split("،")[0].strip().endswith("hu")  # inside the verse: as written

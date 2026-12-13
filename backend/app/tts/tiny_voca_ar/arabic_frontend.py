@@ -112,8 +112,12 @@ def strip_marks(s):
     return "".join(c for c in s if c not in MARKS)
 
 
-def word_phones(word, first_in_phrase, last_in_phrase):
-    """Phones of one diacritized word -> (list of (phone, optional), starts_with_wasl)."""
+def word_phones(word, first_in_phrase, last_in_phrase, verse_end=None):
+    """Phones of one diacritized word -> (list of (phone, optional), starts_with_wasl).
+
+    verse_end (poetry): None = prose pausal forms at a phrase end; False = the phrase ends inside a
+    verse, so its last vowel is said as written; True = end of a verse, the last vowel is said and
+    lengthened (the rhyme's ishbaa)."""
     bare = strip_marks(word)
     if bare in LEXICON:
         seq = re.findall(r"dʒ|sˤ|dˤ|tˤ|ðˤ|lˤ|[a-zʔʕħθðʃɣχ]ː?", LEXICON[bare])
@@ -205,8 +209,16 @@ def word_phones(word, first_in_phrase, last_in_phrase):
             if not prev_v or prev_v in VOWELS:
                 if SUKUN not in m and not m and prev_v not in VOWELS:
                     out.append((longv[1], False)); i += 1; continue
+            # partly vowelled poetry (as on Aldiwan) often leaves out the short vowel before a long one:
+            # سُدولَهُ, الهُمومِ, لِيَبتَلي. A bare consonant + bare و/ي that is not followed by alif is a long vowel.
+            # Not after the article's lām (اليوم) and not before alif (أنواع), where و/ي are consonants.
+            prev_l = L[i - 1] if i else None
+            after_article = i >= 2 and L[i - 1][0] == "ل" and L[i - 2][0] in "اٱ" and i - 2 <= 1
+            if (prev_l and not m and not prev_l[1] and prev_l[0] not in "اوىيءةآ" and not after_article
+                    and prev_v and prev_v not in VOWELS and (nxt is None or nxt[0] not in "اى")):
+                out.append((longv[1], False)); i += 1; continue
         if c == "ة":
-            if last_in_phrase:
+            if last_in_phrase and verse_end is None:
                 i += 1; continue                        # pausal: ...a(h)
             cons = "t"
         else:
@@ -222,7 +234,11 @@ def word_phones(word, first_in_phrase, last_in_phrase):
             out.append(("aː", False))
         tv = next(iter(m & set(TANWEEN)), None)
         sv = next(iter(m & set(SHORT)), None)
-        if tv:
+        if tv and last and last_in_phrase and verse_end is not None:
+            out.append((TANWEEN[tv] + "ː", False) if verse_end else (TANWEEN[tv], False))
+            if not verse_end:
+                out.append(("n", False))
+        elif tv:
             v = TANWEEN[tv]
             if last_in_phrase:
                 if v == "a" and c != "ة":
@@ -231,7 +247,11 @@ def word_phones(word, first_in_phrase, last_in_phrase):
                 out += [(v, True), ("n", True)]
         elif sv:
             v = SHORT[sv]
-            if last and last_in_phrase:
+            if last and last_in_phrase and verse_end:
+                out.append((v + "ː", False))            # verse end: the rhyme vowel is said long
+            elif last and last_in_phrase and verse_end is False:
+                out.append((v, False))                  # inside a verse: said as written
+            elif last and last_in_phrase:
                 pass                                    # pausal: final short vowel dropped
             else:
                 out.append((v, last))
@@ -274,18 +294,20 @@ def syllable_stress(phones):
     return syl[-3][0]
 
 
-def phonemize(text, diacritized=None):
+def phonemize(text, diacritized=None, poetry=False):
     """text -> Result. Tokens: '^' start, '$' end, ' ' word boundary, punctuation marks, phones."""
     parts = split_phrases(text)
     dia = diacritized if diacritized is not None else diacritize([p for p, _ in parts])
     res = Result(phrases=dia)
     res.phones.append(Phone("^", -1))
     wi = 0
-    for (phrase, punct), dphrase in zip(parts, dia):
+    for pi, ((phrase, punct), dphrase) in enumerate(zip(parts, dia)):
         words = dphrase.split()
         pw = []
         for j, w in enumerate(words):
-            seq, wasl = word_phones(w, j == 0, j == len(words) - 1)
+            last_w = j == len(words) - 1
+            ve = (pi == len(parts) - 1) if poetry and last_w else None
+            seq, wasl = word_phones(w, j == 0, last_w, ve)
             pw.append([seq, wasl])
         # elision across words: wasl after a long vowel shortens it; after a consonant add a helping vowel
         for j in range(1, len(pw)):

@@ -52,7 +52,7 @@ def _phonemize(text: str) -> tuple[list[int], list[int]]:
         raise tv_text.NothingToPronounce(text)
     phrases = [p for p, _ in parts]
     diacritized = phrases if diacritic_ratio(text) >= 0.45 else tv_text._diacritized(phrases)
-    res = af.phonemize(text, diacritized)
+    res = af.phonemize(text, diacritized, poetry=True)
     symbols, stress = [], []
     for x in res.phones:
         if x.p == "^": s = tv_text.BOS
@@ -137,7 +137,7 @@ class Reciter:
         segments); the WAV is at audio_path(key)."""
         voice = self.s.tts_voice_female if woman else self.s.tts_voice_male
         speed_factor = (speed or 0.92) / 0.92
-        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, "verse-3"],
+        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, "verse-4"],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
