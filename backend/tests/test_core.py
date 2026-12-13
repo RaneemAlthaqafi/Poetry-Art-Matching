@@ -54,3 +54,12 @@ def test_segment_finds_pauses():
     # a short breath (0.2 s) inside the second piece must not be taken as a boundary
     spans = segment(audio, ["صدر البيت الأول", "عجز البيت الأول", "صدر البيت الثاني"])
     assert [round(a, 1) for a, _ in spans] == [0.3, 2.7, 5.4]
+
+
+def test_women_poets_known_without_llm():
+    from app.poetry.gender import poet_is_woman
+    assert poet_is_woman("الخنساء")
+    assert poet_is_woman("وَلّادة بنت المستكفي")
+    assert poet_is_woman("نازك الملائكة")
+    assert poet_is_woman("حفصة بنت الحاج الركونية")
+    assert not poet_is_woman("")

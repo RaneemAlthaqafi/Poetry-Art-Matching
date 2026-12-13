@@ -16,6 +16,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import time
 
 import httpx
@@ -55,12 +56,13 @@ def _words(x) -> list[str]:
     return [str(w) for w in (x if isinstance(x, (list, tuple)) else [x]) if w]
 
 
-def direction(mood, emotions, speed: float | None) -> str:
+def direction(mood, emotions, speed: float | None, woman: bool = False) -> str:
     feeling = ", ".join(dict.fromkeys(_words(mood) + _words(emotions)))
     return (
         "Recite the following classical Arabic poem as a master reciter would at a poetry evening. "
-        "Use a deep, warm, resonant and majestic voice, rich and pleasing to the ear. "
-        "Speak eloquent classical Arabic (fusha) with perfect pronunciation, full case endings and a "
+        + ("Use a rich, warm, expressive and dignified female voice, graceful and pleasing to the ear. "
+           if woman else "Use a deep, warm, resonant and majestic voice, rich and pleasing to the ear. ")
+        + "Speak eloquent classical Arabic (fusha) with perfect pronunciation, full case endings and a "
         "clear, ringing rhyme at the end of each verse. Follow the rhythm of the meter. "
         f"Pace: {_pace(speed)}. "
         "Pause briefly between the two halves of each verse and pause longer between verses. "
@@ -73,32 +75,59 @@ def _poem_lines(verses: list[list[str]]) -> str:
     return "\n".join("  ...  ".join(h.strip() for h in v if h.strip()) + " ." for v in verses)
 
 
-def _request(text: str) -> np.ndarray:
+_exhausted: dict[str, float] = {}   # model -> time its daily quota resets (free tier: 10 requests/day/model)
+
+
+def _request(text: str, voice: str | None = None, max_seconds: float | None = None) -> np.ndarray:
+    """One recitation from the first TTS model with quota left (each model has its own daily quota)."""
+    s = get_settings()
+    models = [m for m in dict.fromkeys([s.gemini_tts_model, *s.gemini_tts_fallback_models])
+              if _exhausted.get(m, 0) < time.time()]
+    if not models:
+        raise TTSUnavailable("Gemini TTS daily quota spent on every model")
+    last = ""
+    for model in models:
+        try:
+            return _request_model(model, text, voice, max_seconds)
+        except TTSUnavailable as e:
+            last = str(e)
+            log.warning("TTS model %s unavailable: %s", model, e)
+    raise TTSUnavailable(last)
+
+
+def _request_model(model: str, text: str, voice: str | None, max_seconds: float | None) -> np.ndarray:
     s = get_settings()
     body = {
         "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": s.gemini_tts_voice}}},
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice or s.gemini_tts_voice}}},
         },
     }
     last = ""
     for attempt in range(3):
         try:
-            r = httpx.post(API.format(model=s.gemini_tts_model), json=body, timeout=180,
+            r = httpx.post(API.format(model=model), json=body, timeout=180,
                            headers={"x-goog-api-key": s.llm_api_key})
         except httpx.HTTPError as e:
             last = str(e)
             time.sleep(3 * (attempt + 1))
             continue
         if r.status_code == 429:
-            raise TTSUnavailable("Gemini TTS quota reached")
+            # per-minute limit: wait if the server says it is short; daily quota: skip this model until it resets
+            m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', r.text)
+            wait = float(m.group(1)) if m else 3600.0
+            if wait <= 40 and attempt < 2:
+                time.sleep(wait + 1)
+                continue
+            _exhausted[model] = time.time() + wait
+            raise TTSUnavailable(f"quota reached, resets in {wait / 3600:.1f} h")
         if r.status_code in (500, 502, 503, 504):
             last = f"HTTP {r.status_code}"
             time.sleep(5 * (attempt + 1))
             continue
         if r.status_code != 200:
-            raise TTSUnavailable(f"Gemini TTS HTTP {r.status_code}: {r.text[:200]}")
+            raise TTSUnavailable(f"HTTP {r.status_code}: {r.text[:200]}")
         try:
             data = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
         except (KeyError, IndexError, ValueError):
@@ -108,8 +137,12 @@ def _request(text: str) -> np.ndarray:
         if len(pcm) < SAMPLE_RATE // 2:
             last = "audio too short"
             continue
+        if max_seconds and len(pcm) / SAMPLE_RATE > max_seconds:
+            # the model sometimes runs on (noise or repetition); such audio is not usable
+            last = f"audio implausibly long ({len(pcm) / SAMPLE_RATE:.0f}s)"
+            continue
         return pcm
-    raise TTSUnavailable(f"Gemini TTS failed: {last}")
+    raise TTSUnavailable(last)
 
 
 def _gaps(audio: np.ndarray, min_gap: float = 0.16) -> tuple[list[tuple[float, float]], float, float]:
@@ -187,11 +220,13 @@ class GeminiReciter:
     def audio_path(self, key: str):
         return self.s.cache_dir / "audio" / f"{key}.wav"
 
-    def recite(self, verses: list[list[str]], speed: float | None = None, mood=None, emotions=None) -> tuple[str, list[Segment]]:
+    def recite(self, verses: list[list[str]], speed: float | None = None, mood=None, emotions=None,
+               woman: bool = False) -> tuple[str, list[Segment]]:
         if not self.available:
             raise TTSUnavailable("no AI Studio key")
-        note = direction(mood, emotions, speed)
-        key = hashlib.sha256(json.dumps([verses, note, self.s.gemini_tts_model, self.s.gemini_tts_voice],
+        note = direction(mood, emotions, speed, woman)
+        voice = self.s.gemini_tts_voice_female if woman else self.s.gemini_tts_voice
+        key = hashlib.sha256(json.dumps([verses, note, self.s.gemini_tts_model, voice],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path, meta_path = self.audio_path(key), self.audio_path(key).with_suffix(".json")
         if wav_path.exists() and meta_path.exists():
@@ -200,7 +235,8 @@ class GeminiReciter:
         out, segs, t = [], [], 0.0
         for g in range(0, len(verses), VERSES_PER_REQUEST):
             group = verses[g: g + VERSES_PER_REQUEST]
-            audio = _request(note + _poem_lines(group))
+            n_parts = sum(1 for v in group for h in v if h.strip())
+            audio = _request(note + _poem_lines(group), voice, max_seconds=10 * n_parts + 8)
             pieces = [(g + vi, pi, h) for vi, v in enumerate(group) for pi, h in enumerate(v) if h.strip()]
             for (vi, pi, _), (a, b) in zip(pieces, segment(audio, [p[2] for p in pieces])):
                 segs.append(Segment(vi, pi, round(t + a, 3), round(t + b, 3)))

@@ -145,6 +145,7 @@ class ReciteIn(BaseModel):
     verses: list[list[str]] | None = None
     text: str | None = Field(None, max_length=6000)
     speed: float | None = Field(None, ge=0.6, le=1.4)
+    poet: str | None = Field(None, max_length=200)
 
 
 @app.post("/api/recite")
@@ -166,7 +167,9 @@ def recite(body: ReciteIn):
             except Exception as e:  # noqa: BLE001 - a missing mood only makes the note plainer
                 log.warning("no poem reading for recitation: %s", e)
             try:
-                key, segs = g.recite(verses, body.speed, mood, emotions)
+                from .poetry.gender import poet_is_woman
+                woman = poet_is_woman(body.poet)  # a woman's poem in a woman's voice
+                key, segs = g.recite(verses, body.speed, mood, emotions, woman)
                 return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs],
                         "engine": "gemini"}
             except TTSUnavailable as e:

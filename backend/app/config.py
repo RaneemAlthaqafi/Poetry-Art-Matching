@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     tts_engine: str = "gemini"
     gemini_tts_model: str = "gemini-3.1-flash-tts-preview"
     gemini_tts_voice: str = "Charon"   # deep and resonant; others: Orus, Alnilam, Algenib, Gacrux
+    gemini_tts_voice_female: str = "Kore"  # for poems by women poets
+    # each model has its own free daily quota (10 requests), so a second model doubles it
+    gemini_tts_fallback_models: list[str] = ["gemini-2.5-flash-preview-tts"]
     tts_repo: str = "oddadmix/tiny-voca-arabic"
     tts_speed: float = 0.92        # a little slower than conversation suits recitation
     tts_pitch_range: float = 1.15  # a little more melodic
