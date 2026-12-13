@@ -123,8 +123,8 @@ export const api = {
   random: (eraId?: number) => req<Poem>(`/api/poems/random${eraId ? `?era_id=${eraId}` : ''}`),
   match: (verses: Verse[], exclude: string[] = []) =>
     req<MatchResult>('/api/match', { method: 'POST', body: JSON.stringify({ verses, exclude }) }),
-  recite: (verses: Verse[], speed?: number, poet?: string | null) =>
-    req<Recitation>('/api/recite', { method: 'POST', body: JSON.stringify({ verses, speed, poet }) }),
+  recite: (verses: Verse[], speed?: number) =>
+    req<Recitation>('/api/recite', { method: 'POST', body: JSON.stringify({ verses, speed }) }),
 }
 
 /** Free text -> verses: a line with "..." / tab / "  " / "*" splits into two hemistichs. */

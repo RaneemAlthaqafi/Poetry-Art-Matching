@@ -4,7 +4,7 @@ import { api, type Segment, type Verse } from './api'
 export type RecitationState = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 
 /** Generates (server-side, cached) and plays the recitation, and reports which hemistich is being said. */
-export function useRecitation(verses: Verse[] | null, poet?: string | null) {
+export function useRecitation(verses: Verse[] | null) {
   const audio = useRef<HTMLAudioElement | null>(null)
   const segments = useRef<Segment[]>([])
   const loadedFor = useRef<string>('')
@@ -50,7 +50,7 @@ export function useRecitation(verses: Verse[] | null, poet?: string | null) {
     setState('loading')
     setError(null)
     try {
-      const rec = await api.recite(verses, speed, poet)
+      const rec = await api.recite(verses, speed)
       segments.current = rec.segments
       const el = new Audio(rec.audio_url)
       el.ontimeupdate = () => {
@@ -72,7 +72,7 @@ export function useRecitation(verses: Verse[] | null, poet?: string | null) {
       setError(e instanceof Error ? e.message : 'تعذّر توليد الإلقاء')
       setState('error')
     }
-  }, [verses, speed, key, poet])
+  }, [verses, speed, key])
 
   return { state, active, progress, speed, setSpeed, toggle, stop, error }
 }

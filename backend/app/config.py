@@ -44,10 +44,8 @@ class Settings(BaseSettings):
 
     # --- TTS -------------------------------------------------------------------------------------
     tts_repo: str = "oddadmix/tiny-voca-arabic"
-    # tiny-voca has one voice; these shape it. pitch_hz: median pitch; formant < 1 gives a larger,
-    # deeper vocal tract (a man's voice, not a woman's voice pushed down); range: intonation.
-    tts_voice_male: dict = {"pitch_hz": 116, "formant": 0.84, "speed": 0.86, "range": 1.25}
-    tts_voice_female: dict = {"pitch_hz": 219, "formant": 1.0, "speed": 0.88, "range": 1.25}
+    tts_speed: float = 0.92        # a little slower than conversation suits recitation
+    tts_pitch_range: float = 1.15  # a little more melodic
     tts_threads: int = 2
 
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]

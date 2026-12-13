@@ -145,7 +145,6 @@ class ReciteIn(BaseModel):
     verses: list[list[str]] | None = None
     text: str | None = Field(None, max_length=6000)
     speed: float | None = Field(None, ge=0.6, le=1.4)
-    poet: str | None = Field(None, max_length=200)
 
 
 @app.post("/api/recite")
@@ -155,12 +154,9 @@ def recite(body: ReciteIn):
     if not verses:
         raise HTTPException(400, {"code": "empty_poem", "message": "لا يوجد نص لإلقائه"})
 
-    from .poetry.gender import poet_is_woman
-    woman = poet_is_woman(body.poet)  # a woman's poem in a woman's voice
-
     from .tts.recitation import get_reciter
     try:
-        key, segs = get_reciter().recite(verses, body.speed, woman)
+        key, segs = get_reciter().recite(verses, body.speed)
     except ValueError as e:
         raise HTTPException(400, {"code": "tts_failed", "message": str(e)})
     return {"audio_url": f"/api/audio/{key}.wav", "segments": [s.__dict__ for s in segs]}

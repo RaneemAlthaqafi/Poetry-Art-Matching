@@ -20,7 +20,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [immersive, setImmersive] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(true)
-  const rec = useRecitation(poem?.verses ?? null, poem?.poet)
+  const rec = useRecitation(poem?.verses ?? null)
   // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
   const [mode, setMode] = useState<'listen' | 'record'>('listen')
   const [selected, setSelected] = useState<Set<number>>(new Set())

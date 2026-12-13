@@ -14,13 +14,11 @@ import hashlib
 import io
 import json
 import logging
-import math
 import threading
 from dataclasses import dataclass
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import resample_poly
 
 from ..config import get_settings
 from .tiny_voca_ar import arabic_frontend as af
@@ -33,7 +31,6 @@ log = logging.getLogger(__name__)
 SAMPLE_RATE = 24000
 MAX_TOKENS = 480                    # model limit is 512, keep a margin
 VERSE_PAUSE = 0.95                  # seconds of silence between verses
-BASE_PITCH_HZ = 256.0               # median pitch of the model's single voice
 _ARABIC_LETTER = range(0x0621, 0x064B)
 
 
@@ -107,37 +104,28 @@ class Reciter:
                 "pitch_shift": one(shift), "pitch_range": one(rng)})
         return np.asarray(audio[0], dtype=np.float32)
 
-    def _say(self, text: str, voice: dict, speed_factor: float) -> np.ndarray:
-        """One phrase in the chosen voice. The model has a single voice (about 256 Hz); a deeper voice
-        lowers pitch and formants together: generate faster and higher, then play back slower."""
-        formant = float(voice["formant"])
-        shift = math.log(voice["pitch_hz"] / BASE_PITCH_HZ) - math.log(formant)
-        speed = voice["speed"] * speed_factor / formant
+    def _say(self, text: str, speed: float) -> np.ndarray:
+        """One phrase in the model's own voice."""
         try:
-            audio = self._run(text, speed, shift, voice["range"])
+            return self._run(text, speed, 0.0, self.s.tts_pitch_range)
         except _TooLong:                # very long line: split at the middle word
             words = text.split()
             if len(words) < 2:
                 raise
             mid = len(words) // 2
-            return np.concatenate([self._say(" ".join(words[:mid]), voice, speed_factor),
+            return np.concatenate([self._say(" ".join(words[:mid]), speed),
                                    np.zeros(int(0.15 * SAMPLE_RATE), np.float32),
-                                   self._say(" ".join(words[mid:]), voice, speed_factor)])
-        if formant != 1.0:
-            audio = resample_poly(audio, 100, int(round(100 * formant))).astype(np.float32)
-        return audio
+                                   self._say(" ".join(words[mid:]), speed)])
 
     def audio_path(self, key: str):
         return self.s.cache_dir / "audio" / f"{key}.wav"
 
-    def recite(self, verses: list[list[str]], speed: float | None = None,
-               woman: bool = False) -> tuple[str, list[Segment]]:
+    def recite(self, verses: list[list[str]], speed: float | None = None) -> tuple[str, list[Segment]]:
         """verses: [[صدر, عجز], ...] (one item for free verse). Each verse is said in one breath, the
         two halves joined by a short pause, the last word with its vowel as written. Returns (cache key,
         segments); the WAV is at audio_path(key)."""
-        voice = self.s.tts_voice_female if woman else self.s.tts_voice_male
-        speed_factor = (speed or 0.92) / 0.92
-        key = hashlib.sha256(json.dumps([verses, speed_factor, voice, "verse-4"],
+        speed = speed or self.s.tts_speed
+        key = hashlib.sha256(json.dumps([verses, speed, self.s.tts_pitch_range, "verse-5"],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
@@ -150,7 +138,7 @@ class Reciter:
             if not halves:
                 continue
             try:
-                audio = self._say(" ، ".join(halves), voice, speed_factor)
+                audio = self._say(" ، ".join(halves), speed)
             except tv_text.NothingToPronounce:
                 continue
             for pi, (a, b) in enumerate(segment(audio, halves)):

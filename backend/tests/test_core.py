@@ -56,16 +56,6 @@ def test_segment_finds_pauses():
     assert [round(a, 1) for a, _ in spans] == [0.3, 2.7, 5.4]
 
 
-def test_women_poets_known_without_llm():
-    from app.poetry.gender import poet_is_woman
-    assert poet_is_woman("الخنساء")
-    assert poet_is_woman("وَلّادة بنت المستكفي")
-    assert poet_is_woman("نازك الملائكة")
-    assert poet_is_woman("حفصة بنت الحاج الركونية")
-    assert not poet_is_woman("")
-
-
-
 def test_poetry_phones_keep_vowels():
     from app.tts.tiny_voca_ar import arabic_frontend as af
     show = lambda t: af.show(af.phonemize(t, [p for p, _ in af.split_phrases(t)], poetry=True))
