@@ -16,6 +16,7 @@ import json
 import logging
 import re
 import threading
+import time
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -40,6 +41,30 @@ def _tags(r: dict | None, *keys) -> set[str]:
     return out
 
 
+# Scenes of Christ, the Virgin, saints, angels and the prophets (Moses, Abraham...). Islam avoids
+# depicting prophets, the same reverence that withholds paintings from poems on the Prophet, and
+# devotional Christian art beside Arabic poetry reads as a mismatch. Hidden, never deleted.
+_RELIGIOUS_TITLE = re.compile(
+    r"\b(christ|jesus|crucifixion|crucified|madonna|virgin|saints?|st|apostles?|annunciation|nativity|"
+    r"piet[aà]|lamentation|entombment|resurrection|holy|deposition|descent from the cross|angels?|"
+    r"altarpiece|adoration|last supper|calvary|golgotha|evangelists?|magdalene?|trinity|ascension|"
+    r"assumption|theotokos|transfiguration|flagellation|ecce homo|john the baptist|prodigal son|samaritan|"
+    r"emmaus|lazarus|moses|abraham|isaac|ishmael|hagar|noah|adam and eve|david|goliath|solomon|jonah|elijah|"
+    r"elisha|joseph|jacob|esau|rachel|rebecca|sarah|lot|jeremiah|isaiah|ezekiel|daniel|job|aaron|zacharias|"
+    r"zechariah|saul|samuel|bathsheba|tobias|tobit|gideon|esther|ruth|delilah|samson|holofernes|belshazzar|"
+    r"nebuchadnezzar|jezebel|judith|susanna|salome|old testament|the cross|crown of thorns|passion|"
+    r"pentecost|last judgment|simeon|pandemonium|sacraments?|pilgrims? to emmaus|massacre of the innocents|flight into egypt)\b",
+    re.I)
+_RELIGIOUS_SCENE = re.compile(
+    r"\b(Christ|Jesus|Virgin Mary|Madonna|Crucifixion|crucifix|halos?|haloes|saints?|angels?|apostles?|"
+    r"biblical|Bible|Old Testament|Moses|Abraham|Joseph|Jacob|Jeremiah|David|Solomon|prophets?)\b", re.I)
+
+
+def depicts_religious_figures(p: dict) -> bool:
+    return bool(_RELIGIOUS_TITLE.search(p.get("title") or "")
+                or _RELIGIOUS_SCENE.search((p.get("reading") or {}).get("scene_en") or ""))
+
+
 class PaintingIndex:
     def __init__(self):
         s = get_settings()
@@ -50,7 +75,9 @@ class PaintingIndex:
         self.vectors: np.ndarray = np.load(vec_path)
         self.by_id = {p["id"]: i for i, p in enumerate(self.paintings)}
         self.hidden = np.array([(p.get("reading") or {}).get("family_friendly") is False
+                                or (s.hide_religious_art and depicts_religious_figures(p))
                                 for p in self.paintings], dtype=bool)
+        self.shown = int((~self.hidden).sum())
         fame = np.array([p.get("fame") or 0 for p in self.paintings], dtype=np.float32)
         self.fame_bonus = (0.04 * np.log1p(fame) / np.log1p(max(fame.max(), 1))).astype(np.float32)
         self.vlm_readings = sum(1 for p in self.paintings if (p.get("reading") or {}).get("source") != "metadata")
@@ -68,12 +95,15 @@ class Matcher:
     # -- step 1 ---------------------------------------------------------------------------------
     def read_poem(self, text: str) -> dict | None:
         if not (self.s.llm_enabled and self.s.use_poem_reading):
+            embedder.embed_query(text, raw_poem=True)
             return None
         # the user never waits long: past the timeout the call keeps running in the background and
         # caches its reading on disk, so the next visitor to this poem gets the better match
+        start = time.monotonic()
         fut = _READER.submit(poem_reading, text, True)
+        embedder.embed_query(text, raw_poem=True)        # the local half, while the model reads
         try:
-            return fut.result(timeout=self.s.poem_reading_timeout)
+            return fut.result(timeout=max(0.1, self.s.poem_reading_timeout - (time.monotonic() - start)))
         except Exception as e:  # noqa: BLE001 - timeout or any LLM failure falls back to the raw poem
             log.warning("poem reading unavailable, using raw poem: %s", e or type(e).__name__)
             return None
@@ -152,7 +182,7 @@ class Matcher:
         best_i, best_score = ranked[0]
         best = self.index.paintings[best_i]
         if not reason:
-            reason = self._template_reason(reading, best.get("reading")) or self._local_reason(text, best)
+            reason = self._local_reason(text, best, shared=self._shared(reading, best.get("reading")))
         return {
             "painting": self._public(best, best_score),
             "alternatives": [self._public(self.index.paintings[i], s) for i, s in ranked[1:1 + alternatives]],
@@ -161,29 +191,38 @@ class Matcher:
             "mode": "vlm" if used_llm else "local",
         }
 
-    def _local_reason(self, text: str, painting: dict) -> str | None:
-        """Without an LLM: the Arabic motifs the poem and the painting share, and one of the painting's verses."""
+    def _local_reason(self, text: str, painting: dict, shared: list[str] | None = None) -> str | None:
+        """What the poem and the painting share (feelings from the reading, else the nearest Arabic
+        motifs), then a verse written for the painting, so the reason itself sounds like poetry."""
         r = painting.get("reading") or {}
+        near = shared or []
         motifs = [m for m in (r.get("motifs_ar") or []) if isinstance(m, str)]
-        if not motifs:
+        if not near and motifs:
+            q = embedder.embed_query(text, raw_poem=True)
+            mv = embedder.embed_motifs(motifs)
+            near = [motifs[i] for i in np.argsort(-(mv @ q))[:2]]
+        if not near:
             return None
-        q = embedder.embed_query(text, raw_poem=True)
-        mv = embedder.embed_motifs(motifs)
-        near = [motifs[i] for i in np.argsort(-(mv @ q))[:2]]
-        out = "تلتقي القصيدة واللوحة في " + " و".join(near) + "."
+        joined = near[0] if len(near) == 1 else "، ".join(near[:-1]) + " و" + near[-1]
+        out = "تلتقي القصيدة واللوحة في " + joined + "."
         verses = [v for v in (r.get("verses_ar") or []) if isinstance(v, str)]
         if len(verses) >= 2:
             out += f" وكأن اللوحة تقول: «{verses[0]} ... {verses[1]}»"
         return out
 
     @staticmethod
-    def _template_reason(poem_r: dict | None, art_r: dict | None) -> str | None:
+    def _shared(poem_r: dict | None, art_r: dict | None) -> list[str]:
+        """Feelings and themes the poem's reading and the painting's reading both name, in the poem's order."""
         if not poem_r or not art_r:
-            return None
-        shared = (_tags(poem_r, "mood", "emotions", "themes") & _tags(art_r, "mood", "emotions", "themes"))
-        if not shared:
-            return None
-        return "تلتقي القصيدة واللوحة في: " + "، ".join(sorted(shared)[:4]) + "."
+            return []
+        art = _tags(art_r, "mood", "emotions", "themes")
+        out = []
+        for key in ("emotions", "mood", "themes"):
+            for t in poem_r.get(key) or []:
+                bare = re.sub(r"^ال", "", str(t).strip())
+                if bare and " " not in bare and bare in art and "ال" + bare not in out:
+                    out.append("ال" + bare)               # "تلتقي ... في الحنين والفراق"
+        return out[:3]
 
     @staticmethod
     def _public(p: dict, score: float) -> dict:

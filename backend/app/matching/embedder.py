@@ -58,8 +58,20 @@ def embed_motifs(motifs: list[str]) -> np.ndarray:
     return np.stack([_motif_cache[m] for m in motifs])
 
 
+# The opening verses carry a poem's imagery, and attention cost grows with the square of the length:
+# on CPU 300 characters take ~1 s, 1,200 take ~9 s; an 80-verse ode in full took 17 s.
+POEM_CHARS = 500
+
+
+def _head(text: str, limit: int = POEM_CHARS) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text.rfind("\n", 0, limit)
+    return text[: cut if cut > limit // 2 else limit]
+
+
 def embed_query(text: str, raw_poem: bool = False) -> np.ndarray:
-    return _embed_query(text, raw_poem).copy()
+    return _embed_query(_head(text) if raw_poem else text, raw_poem).copy()
 
 
 @lru_cache(maxsize=512)   # a poem is embedded once per match, and again when it is matched anew

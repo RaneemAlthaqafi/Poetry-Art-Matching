@@ -107,3 +107,13 @@ def test_prophet_mentions_withhold_the_painting():
     assert mentions_prophet("أمن تذكر جيران بذي سلم", title="البردة")
     for t in ["وَلَيلٍ كَمَوجِ البَحرِ أَرخى سُدولَهُ", "عمر المختار أسد الصحراء", "فتى نبيه ذكي", "محمديات"]:
         assert not mentions_prophet(t), t
+
+
+def test_religious_figures_are_recognised():
+    from app.matching.engine import depicts_religious_figures as rel
+    assert rel({"title": "The Carrying of the Cross"})
+    assert rel({"title": "Joseph with Jacob in Egypt"})
+    assert rel({"title": "Landscape", "reading": {"scene_en": "The Virgin Mary holds the Christ Child."}})
+    assert not rel({"title": "Christopher Columbus Before the Council of Salamanca"})
+    assert not rel({"title": "Prayer in the Mosque"})
+    assert not rel({"title": "The Starry Night", "reading": {"scene_en": "A village church under a swirling sky."}})

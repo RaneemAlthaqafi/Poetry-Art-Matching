@@ -17,6 +17,20 @@ from .build_library import unpack
 DATASET_CREDIT = {"text": "مجموعة أشعار (Ashaar)", "url": "https://huggingface.co/datasets/arbml/ashaar"}
 
 
+# The poets every Arab reader knows: a famous verse should lead to them before its many echoes.
+_CANON = tuple(normalize(n) for n in (
+    "امرؤ القيس", "طرفة بن العبد", "زهير بن أبي سلمى", "عنترة بن شداد", "النابغة الذبياني", "لبيد بن ربيعة",
+    "عمرو بن كلثوم", "الحارث بن حلزة", "الأعشى", "الخنساء", "حسان بن ثابت", "كعب بن زهير", "جرير", "الفرزدق",
+    "الأخطل", "عمر بن أبي ربيعة", "جميل بثينة", "قيس بن الملوح", "بشار بن برد", "أبو نواس", "أبو العتاهية",
+    "أبو تمام", "البحتري", "ابن الرومي", "المتنبي", "أبو فراس الحمداني", "أبو العلاء المعري", "الشريف الرضي",
+    "ابن زيدون", "ابن خفاجة", "لسان الدين بن الخطيب", "أبو البقاء الرندي", "ابن الفارض", "البوصيري",
+    "صفي الدين الحلي", "محمود سامي البارودي", "أحمد شوقي", "حافظ إبراهيم", "خليل مطران", "معروف الرصافي",
+    "جميل صدقي الزهاوي", "أبو القاسم الشابي", "إيليا أبو ماضي", "جبران خليل جبران", "إبراهيم ناجي",
+    "بدوي الجبل", "عمر أبو ريشة", "محمد مهدي الجواهري", "بدر شاكر السياب", "نازك الملائكة", "نزار قباني",
+    "محمود درويش", "سميح القاسم", "أمل دنقل", "غازي القصيبي", "عبد الله البردوني", "فدوى طوقان",
+))
+
+
 class LibraryMissing(RuntimeError):
     pass
 
@@ -66,22 +80,28 @@ class Library:
         col = {"titles": "title", "verses": "body"}.get(where)
         phrase = '"' + nq + '"'
         words = " AND ".join('"' + w + '"' for w in nq.split())
+        cols = "{" + (col or "title body") + "}"
+        # a poem that opens with the phrase first (that is how a famous poem is remembered), then the
+        # phrase anywhere, then all the words anywhere
+        tiers = [f"{cols} : ^{phrase}", f"{col} : ({phrase})" if col else phrase,
+                 f"{col} : ({words})" if col else words]
+        canon = ",".join("?" * len(_CANON))
         rows = []
-        for expr in dict.fromkeys([phrase, words]):  # the exact phrase first, then all the words anywhere
-            match = f"{col} : ({expr})" if col else expr
+        for match in dict.fromkeys(tiers):
             seen = {r["id"] for r in rows}
             rows += [r for r in self.db.execute(
                 "SELECT p.id, p.title, p.meter, p.verses, p.url, a.name poet, e.name era, "
-                "bm25(poems_fts, 4.0, 1.0, 2.0) - 0.6 * ln(1 + a.poems) score FROM poems_fts f "
+                "bm25(poems_fts, 4.0, 1.0, 2.0) - 0.6 * ln(1 + a.poems) "
+                f"- CASE WHEN a.norm IN ({canon}) THEN 4 ELSE 0 END score FROM poems_fts f "
                 "JOIN poems p ON p.id=f.rowid JOIN poets a ON a.id=p.poet_id JOIN eras e ON e.id=p.era_id "
-                "WHERE poems_fts MATCH ? ORDER BY score LIMIT ?", (match, limit)) if r["id"] not in seen]
+                "WHERE poems_fts MATCH ? ORDER BY score LIMIT ?", (*_CANON, match, limit)) if r["id"] not in seen]
             if len(rows) >= limit:
                 break
         rows = rows[:limit]
         poets = []
         if where != "verses":
-            poets = [{"id": r["id"], "name": r["name"], "era": r["era"]} for r in self.db.execute(
-                "SELECT a.id, a.name, e.name era FROM poets a JOIN eras e ON e.id=a.era_id "
+            poets = [{"id": r["id"], "name": r["name"], "era": r["era"], "exact": r["norm"] == nq} for r in self.db.execute(
+                "SELECT a.id, a.name, a.norm, e.name era FROM poets a JOIN eras e ON e.id=a.era_id "
                 "WHERE a.norm LIKE ? ORDER BY (a.norm = ?) DESC, a.poems DESC LIMIT 8", (f"%{nq}%", nq))]
         return {"poems": [self._summary(r, nq) for r in rows], "poets": poets}
 

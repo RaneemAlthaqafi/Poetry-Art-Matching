@@ -37,6 +37,7 @@ export interface Poet {
   id: number
   name: string
   era: string
+  exact?: boolean
 }
 
 export interface Reading {

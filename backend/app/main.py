@@ -65,7 +65,7 @@ def status():
     try:
         from .matching.engine import get_matcher
         m = get_matcher()
-        index = {"paintings": len(m.index), "vlm_readings": m.index.vlm_readings}
+        index = {"paintings": m.index.shown, "vlm_readings": m.index.vlm_readings}
     except FileNotFoundError:
         index = None
     lib = get_library()

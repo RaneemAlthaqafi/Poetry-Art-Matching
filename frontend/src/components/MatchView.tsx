@@ -1,5 +1,6 @@
-import { ExternalLink, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronDown, ExternalLink, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import type { MatchResult, Painting, Reading } from '../api'
 
 export function MatchView({
@@ -70,20 +71,22 @@ export function MatchView({
             </blockquote>
           )}
 
-          <ReadingChips reading={isBest ? result.poem_reading ?? painting.reading : painting.reading} />
+          <ReadingChips reading={painting.reading} />
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs text-muted">
-              {result.mode === 'vlm' ? 'مطابقة بنموذج رؤية ولغة' : 'مطابقة بقراءة شعرية مسبقة للوحات'}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button onClick={onImmersive} className="btn-ghost !py-1.5 text-xs">
+              <Maximize2 size={13} /> عرض غامر مع الإلقاء
+            </button>
             <button onClick={onAnother} disabled={busy} className="btn-ghost !py-1.5 text-xs">
-              <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> لوحة أخرى
+              <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> ابحث عن لوحة أخرى
             </button>
           </div>
         </div>
       </div>
 
       {all.length > 1 && (
+        <div>
+        <p className="mb-2 text-xs text-muted">لوحات قريبة من روح القصيدة</p>
         <div className="grid grid-cols-5 gap-2">
           {all.map((p) => (
             <button
@@ -93,6 +96,8 @@ export function MatchView({
                 p.id === painting.id ? 'border-gold' : 'border-line/60 opacity-70 hover:opacity-100'
               }`}
               title={`${p.title_ar || p.title} — ${p.artist_ar || p.artist}`}
+              aria-label={`${p.title_ar || p.title} — ${p.artist_ar || p.artist}`}
+              aria-pressed={p.id === painting.id}
             >
               <img
                 src={p.thumb || p.image}
@@ -103,12 +108,14 @@ export function MatchView({
             </button>
           ))}
         </div>
+        </div>
       )}
     </div>
   )
 }
 
 function ReadingChips({ reading }: { reading: Reading | null | undefined }) {
+  const [open, setOpen] = useState(false)
   if (!reading) return null
   const groups: [string, string[] | undefined][] = [
     ['الجو', reading.mood],
@@ -118,10 +125,16 @@ function ReadingChips({ reading }: { reading: Reading | null | undefined }) {
     ['الألوان', reading.colors],
   ]
   const shown = groups.filter(([, v]) => v?.length)
-  if (!shown.length) return null
+  if (!shown.length && !reading.scene_ar) return null
   return (
     <div className="space-y-1.5">
       {reading.scene_ar && <p className="text-sm leading-7 text-paper-dim">{reading.scene_ar}</p>}
+      {shown.length > 0 && (
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1 text-xs text-muted transition hover:text-gold">
+          <ChevronDown size={13} className={`transition ${open ? 'rotate-180' : ''}`} /> {open ? 'إخفاء التفاصيل' : 'تفاصيل اللوحة: الجو والمشاعر والرموز'}
+        </button>
+      )}
+      {open && (
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
         {shown.map(([label, vals]) => (
           <div key={label} className="flex flex-wrap items-center gap-1">
@@ -134,6 +147,7 @@ function ReadingChips({ reading }: { reading: Reading | null | undefined }) {
           </div>
         ))}
       </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
-import { BookOpen, Dices, Feather, Loader2, PenLine, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { BookOpen, Dices, Feather, Loader2, PenLine, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api'
 
 type Tab = 'diwan' | 'samples' | 'write'
@@ -37,6 +37,8 @@ export function PoemPicker({ library, onPick }: { library: boolean; onPick: (p: 
   )
 }
 
+const STARTERS = ['قفا نبك', 'الخيل والليل', 'أضحى التنائي', 'أراك عصي الدمع', 'إذا الشعب يوما أراد الحياة', 'على هذه الأرض', 'قارئة الفنجان', 'يا دجلة الخير']
+
 function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => void }) {
   const [q, setQ] = useState('')
   const [where, setWhere] = useState<'all' | 'titles' | 'verses'>('all')
@@ -51,6 +53,43 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
   useEffect(() => {
     if (enabled) api.eras().then(setEras).catch(() => {})
   }, [enabled])
+
+  // search as the reader types; a poet's exact name opens that poet's poems directly
+  const ticket = useRef(0)
+  useEffect(() => {
+    const query = q.trim()
+    const mine = ++ticket.current
+    if (query.length < 2) {
+      setResults(null)
+      setPoets([])
+      setPoet(null)
+      return
+    }
+    const t = setTimeout(async () => {
+      setBusy('search')
+      setError(null)
+      try {
+        const r = await api.search(query, where)
+        if (mine !== ticket.current) return
+        setPoets(r.poets)
+        const exact = r.poets.find((x) => x.exact)
+        if (exact) {
+          const pp = await api.poetPoems(exact.id)
+          if (mine !== ticket.current) return
+          setPoet(exact)
+          setResults(pp.poems)
+        } else {
+          setPoet(null)
+          setResults(r.poems)
+        }
+      } catch (e) {
+        if (mine === ticket.current) setError(e instanceof Error ? e.message : 'تعذّر الاتصال بمكتبة الشعر')
+      } finally {
+        if (mine === ticket.current) setBusy(null)
+      }
+    }, 280)
+    return () => clearTimeout(t)
+  }, [q, where])
 
   if (!enabled)
     return (
@@ -76,16 +115,8 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
   return (
     <div className="space-y-3">
       <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (q.trim().length >= 2)
-            run(async () => {
-              const r = await api.search(q.trim(), where)
-              setPoet(null)
-              setPoets(r.poets)
-              setResults(r.poems)
-            }, 'search')
-        }}
+        onSubmit={(e) => e.preventDefault()}
+        role="search"
         className="flex items-center gap-2 rounded-full border border-line bg-ink px-4 focus-within:border-gold/60"
       >
         <Search size={16} className="text-muted" />
@@ -93,9 +124,18 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="ابحث عن قصيدة، بيت، أو شاعر…"
+          aria-label="ابحث في مكتبة الشعر"
           className="w-full bg-transparent py-2.5 text-sm outline-none placeholder:text-muted"
         />
-        {busy === 'search' && <Loader2 size={16} className="animate-spin text-gold" />}
+        {busy === 'search' ? (
+          <Loader2 size={16} className="animate-spin text-gold" />
+        ) : (
+          q && (
+            <button type="button" onClick={() => setQ('')} className="text-muted hover:text-paper" aria-label="مسح البحث">
+              <X size={15} />
+            </button>
+          )
+        )}
       </form>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {(['all', 'titles', 'verses'] as const).map((w) => (
@@ -130,6 +170,29 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
         </button>
       </div>
       {error && <p className="text-sm text-rose">{error}</p>}
+      {!results && !q && (
+        <div className="pt-1">
+          <p className="mb-2 text-xs text-muted">ابدأ بإحدى الروائع</p>
+          <div className="flex flex-wrap gap-1.5">
+            {STARTERS.map((s) => (
+              <button
+                key={s}
+                disabled={!!busy}
+                onClick={() =>
+                  run(async () => {
+                    const top = (await api.search(s, 'all')).poems[0]
+                    if (top) onPick(await api.poem(top.id))
+                  }, `starter-${s}`)
+                }
+                className="chip font-poem !text-sm transition hover:border-gold/60 hover:text-paper"
+              >
+                {busy === `starter-${s}` && <Loader2 size={11} className="animate-spin" />}
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {poets.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted">شعراء:</span>

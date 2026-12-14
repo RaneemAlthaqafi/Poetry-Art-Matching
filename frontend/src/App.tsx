@@ -1,6 +1,6 @@
 import { BookOpen, ChevronDown, Loader2, Palette, Wand2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
 import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
@@ -39,7 +39,17 @@ export default function App() {
     api.status().then(setStatus).catch(() => setStatus(null))
   }, [])
 
+  // on a phone the painting is the reveal: bring it into view as soon as the poem is chosen
+  const stage = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (immersive) document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = ''
+    }
+  }, [immersive])
+
   const pick = (p: Poem) => {
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => stage.current?.scrollIntoView({ behavior: 'smooth' }))
     setPoem(p)
     if (mode === 'original' && !p.recordings?.length) setMode('listen')
     setPickerOpen(false)
@@ -84,12 +94,10 @@ export default function App() {
             <p className="mt-1 text-xs text-muted">الشعر العربي يلتقي بروائع الفن العالمي، ويُلقى بصوت</p>
           </div>
         </div>
-        {status && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            <StatusDot ok={!!status.library} label={status.library ? `${status.library.poems.toLocaleString('ar')} قصيدة` : 'لا مكتبة'} />
-            <StatusDot ok={status.llm} label={status.llm ? status.vlm_model : 'بدون VLM'} />
-            <StatusDot ok={!!status.index} label={status.index ? `${status.index.paintings} لوحة` : 'لا فهرس'} />
-          </div>
+        {status?.library && status.index && (
+          <p className="text-xs text-muted">
+            {status.library.poems.toLocaleString('ar-EG')} قصيدة · {status.index.paintings.toLocaleString('ar-EG')} لوحة
+          </p>
         )}
       </header>
 
@@ -111,7 +119,7 @@ export default function App() {
           {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} />}
         </section>
 
-        <section className="lg:sticky lg:top-6 lg:self-start">
+        <section ref={stage} className={`scroll-mt-4 lg:sticky lg:top-6 lg:self-start ${poem ? 'max-lg:order-first' : ''}`}>
           <AnimatePresence mode="wait">
             {withheld ? (
               <motion.div key="withheld" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
@@ -122,10 +130,7 @@ export default function App() {
               </motion.div>
             ) : matching && !result ? (
               <motion.div key="loading" {...fade} className="panel grid min-h-[60vh] place-items-center">
-                <div className="text-center">
-                  <Loader2 className="mx-auto animate-spin text-gold" size={28} />
-                  <p className="mt-4 font-poem text-xl text-paper-dim">نتأمّل القصيدة ونبحث عن لوحتها…</p>
-                </div>
+                <MatchingStages paintings={status?.index?.paintings} />
               </motion.div>
             ) : result && painting && poem ? (
               <motion.div key="result" {...fade}>
@@ -144,8 +149,8 @@ export default function App() {
                   <Wand2 className="mx-auto text-gold/70" size={30} />
                   <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
                   <p className="mt-3 text-sm leading-7 text-muted">
-                    يقرأ النموذج صور القصيدة ومشاعرها، ثم يتأمل أشهر لوحات العالم ليختار أقربها إلى روحها،
-                    ويشرح لك السبب.
+                    نقرأ صور القصيدة ومشاعرها، ثم نتأمل أشهر لوحات العالم لنختار أقربها إلى روحها، ونخبرك بما
+                    يجمع بينهما.
                   </p>
                 </div>
               </motion.div>
@@ -178,11 +183,31 @@ export default function App() {
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0.35 } }
 
-function StatusDot({ ok, label }: { ok: boolean; label: string }) {
+/** What the matcher is doing, step by step, so the short wait reads as care rather than delay. */
+function MatchingStages({ paintings }: { paintings?: number }) {
+  const steps = [
+    'نقرأ القصيدة ونتأمّل صورها…',
+    paintings ? `نطوف بين ${paintings.toLocaleString('ar-EG')} لوحة…` : 'نطوف بين اللوحات…',
+    'نختار أقربها إلى روح القصيدة…',
+  ]
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setI((k) => Math.min(k + 1, steps.length - 1)), 1600)
+    return () => clearInterval(t)
+  }, [steps.length])
   return (
-    <span className="chip">
-      <span className={`size-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-muted'}`} />
-      {label}
-    </span>
+    <div className="text-center">
+      <Loader2 className="mx-auto animate-spin text-gold" size={28} />
+      <AnimatePresence mode="wait">
+        <motion.p key={i} {...fade} className="mt-4 font-poem text-xl text-paper-dim">
+          {steps[i]}
+        </motion.p>
+      </AnimatePresence>
+      <div className="mt-4 flex justify-center gap-1.5">
+        {steps.map((_, k) => (
+          <span key={k} className={`h-1 w-6 rounded-full transition-colors duration-500 ${k <= i ? 'bg-gold' : 'bg-line'}`} />
+        ))}
+      </div>
+    </div>
   )
 }
