@@ -33,8 +33,12 @@ class Settings(BaseSettings):
     # --- matching --------------------------------------------------------------------------------
     retrieve_k: int = 24          # candidates from vector search
     rerank_k: int = 6             # candidates shown to the VLM for the final choice
-    use_poem_reading: bool = True  # LLM rewrites the poem as a visual reading before embedding
-    use_vlm_rerank: bool = True    # VLM looks at the top candidates and picks the best fit
+    # weights of the painting's three views (reading, Arabic verses, motifs) against the poem
+    view_weights: list[float] = [0.3, 0.4, 0.3]
+    # Live LLM steps. Off by default: free quotas run out under load, and the local match does not
+    # need them. When on, they fail fast on a quota error and the local result is used.
+    use_poem_reading: bool = False  # LLM rewrites the poem as a visual reading before embedding
+    use_vlm_rerank: bool = False    # VLM looks at the top candidates and picks the best fit
 
     # --- poetry library ----------------------------------------------------------------------------
     # Built once by `python -m app.poetry.build_library` from the Ashaar dataset (local, no quotas).

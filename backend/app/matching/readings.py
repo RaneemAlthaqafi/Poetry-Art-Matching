@@ -20,7 +20,7 @@ def painting_reading(p: dict) -> dict:
         {"type": "image_url", "image_url": {"url": p["image"]}},
         {"type": "text", "text": f"{meta}\nصف هذه اللوحة وفق الصيغة المطلوبة."},
     ]
-    return chat_json(s.vlm_model, PAINTING_SYSTEM, content, max_tokens=700)
+    return chat_json(s.vlm_model, PAINTING_SYSTEM, content, max_tokens=1100)
 
 
 def metadata_reading(p: dict) -> dict:
@@ -31,13 +31,14 @@ def metadata_reading(p: dict) -> dict:
                                          f"{p.get('origin', '')}.", "source": "metadata"}
 
 
-def poem_reading(text: str) -> dict:
+def poem_reading(text: str, fail_fast: bool = False) -> dict:
     """The painting an LLM imagines for the poem. Cached on disk by text hash."""
     s = get_settings()
     key = hashlib.sha256(f"{s.text_llm_model}|{text}".encode()).hexdigest()[:24]
     path = s.cache_dir / "poems" / f"reading-{key}.json"
     if path.exists():
         return json.loads(path.read_text("utf-8"))
-    r = chat_json(s.text_llm_model, POEM_SYSTEM, f"القصيدة:\n{text}", max_tokens=700, temperature=0.4)
+    r = chat_json(s.text_llm_model, POEM_SYSTEM, f"القصيدة:\n{text}", max_tokens=700, temperature=0.4,
+                  fail_fast=fail_fast)
     path.write_text(json.dumps(r, ensure_ascii=False), "utf-8")
     return r

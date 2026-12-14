@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from .config import get_settings
 from .poetry.arabic import clean
 from .poetry.library import get_library
+from .poetry.reverence import MESSAGE as REVERENCE_MESSAGE, mentions_prophet
 from .poetry.samples import SAMPLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -117,6 +118,7 @@ def poem(poem_id: int):
 class MatchIn(BaseModel):
     verses: list[list[str]] | None = None
     text: str | None = Field(None, max_length=6000)
+    title: str | None = Field(None, max_length=300)
     exclude: list[str] = []
 
 
@@ -131,6 +133,8 @@ def match(body: MatchIn):
     text = _poem_text(body.verses, body.text)
     if len(re.findall(r"[ء-ي]", text)) < 6:
         raise HTTPException(400, {"code": "empty_poem", "message": "اكتب بيتاً واحداً على الأقل"})
+    if mentions_prophet(text, title=body.title):
+        return {"withheld": True, "message": REVERENCE_MESSAGE}
     try:
         from .matching.engine import get_matcher
         return get_matcher().match(text, exclude=set(body.exclude))

@@ -112,9 +112,19 @@ def _fold_system(system: str, content):
     return [{"type": "text", "text": system}, *content]
 
 
-def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temperature: float = 0.3):
+_exhausted: dict[str, float] = {}   # model -> time its quota error was seen (live calls skip it a while)
+QUOTA_COOLDOWN = 600
+
+
+def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temperature: float = 0.3,
+              fail_fast: bool = False):
     """One chat call whose answer must be a JSON object. user_content may be a string or a list of
-    OpenAI content parts (text + image_url) for vision models."""
+    OpenAI content parts (text + image_url) for vision models.
+
+    fail_fast is for calls a visitor waits on: one attempt, no sleeping on 429/503, and after a quota
+    error the model is skipped for QUOTA_COOLDOWN seconds so the next visitors are not slowed down."""
+    if fail_fast and time.monotonic() - _exhausted.get(model, -1e9) < QUOTA_COOLDOWN:
+        raise RuntimeError(f"{model}: quota cooldown")
     user_content = _inline_images(user_content)
     max_tokens = max(max_tokens, get_settings().llm_min_tokens)  # room for models that think first
     variants = [
@@ -123,8 +133,9 @@ def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temp
     ]
     last_err: Exception | None = None
     for messages in variants:
-        for attempt in range(3):
-            _throttle()
+        for attempt in range(1 if fail_fast else 3):
+            if not fail_fast:
+                _throttle()
             try:
                 resp = client().chat.completions.create(model=model, temperature=temperature,
                                                         max_tokens=max_tokens, messages=messages)
@@ -134,6 +145,10 @@ def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temp
                 log.info("no JSON in answer (attempt %d): %s", attempt + 1, str(e)[:120])
             except (RateLimitError, InternalServerError) as e:  # free tiers: 429 / 503 overloaded
                 last_err = e
+                if fail_fast:
+                    if isinstance(e, RateLimitError):
+                        _exhausted[model] = time.monotonic()
+                    raise
                 time.sleep(20 * (attempt + 1))
             except BadRequestError as e:          # e.g. "system role not supported": try next variant
                 last_err = e

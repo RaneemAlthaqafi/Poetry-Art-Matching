@@ -69,8 +69,10 @@ export interface MatchResult {
   alternatives: Painting[]
   reason: string | null
   poem_reading: Reading | null
-  mode: 'vlm' | 'basic'
+  mode: 'vlm' | 'local'
 }
+
+export interface Withheld { withheld: true; message: string }
 
 export interface Segment { verse: number; part: number; start: number; end: number }
 export interface Recitation { audio_url: string; segments: Segment[] }
@@ -122,8 +124,8 @@ export const api = {
     req<{ poems: PoemSummary[]; meta: { total?: number; last_page?: number } }>(`/api/poets/${id}/poems?page=${page}`),
   poem: (id: number) => req<Poem>(`/api/poems/${id}`),
   random: (eraId?: number) => req<Poem>(`/api/poems/random${eraId ? `?era_id=${eraId}` : ''}`),
-  match: (verses: Verse[], exclude: string[] = []) =>
-    req<MatchResult>('/api/match', { method: 'POST', body: JSON.stringify({ verses, exclude }) }),
+  match: (verses: Verse[], exclude: string[] = [], title?: string) =>
+    req<MatchResult | Withheld>('/api/match', { method: 'POST', body: JSON.stringify({ verses, exclude, title }) }),
   recite: (verses: Verse[], speed?: number) =>
     req<Recitation>('/api/recite', { method: 'POST', body: JSON.stringify({ verses, speed }) }),
 }

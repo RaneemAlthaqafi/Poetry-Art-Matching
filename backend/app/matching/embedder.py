@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from functools import lru_cache
 
 import numpy as np
 
@@ -13,8 +14,9 @@ log = logging.getLogger(__name__)
 # Qwen3-Embedding is instruction-aware: queries get a task line, documents do not.
 TASK_READING = ("Given the imagined painting for an Arabic poem (scene, mood, emotions, themes, symbols), "
                 "retrieve the real painting whose description matches it best")
-TASK_RAW_POEM = ("Given an Arabic poem, retrieve the description of a painting that embodies its mood, "
-                 "imagery, emotions and themes")
+TASK_RAW_POEM = ("Given an Arabic poem, retrieve the painting, described in Arabic verse and prose, that "
+                 "shares its imagery, mood, emotions and themes")
+TASK_MOTIF = "Given an Arabic poem, retrieve the Arabic poetic motif it expresses"
 
 _model = None
 _lock = threading.Lock()
@@ -44,6 +46,23 @@ def embed_documents(texts: list[str], batch_size: int = 16) -> np.ndarray:
     return np.asarray(v, dtype=np.float32)
 
 
+_motif_cache: dict[str, np.ndarray] = {}
+
+
+def embed_motifs(motifs: list[str]) -> np.ndarray:
+    """Short motif labels, embedded once and kept: the same few dozen recur across paintings."""
+    todo = [m for m in motifs if m not in _motif_cache]
+    if todo:
+        for m, v in zip(todo, model().encode(todo, normalize_embeddings=True)):
+            _motif_cache[m] = np.asarray(v, dtype=np.float32)
+    return np.stack([_motif_cache[m] for m in motifs])
+
+
 def embed_query(text: str, raw_poem: bool = False) -> np.ndarray:
+    return _embed_query(text, raw_poem).copy()
+
+
+@lru_cache(maxsize=512)   # a poem is embedded once per match, and again when it is matched anew
+def _embed_query(text: str, raw_poem: bool) -> np.ndarray:
     q = _query_text(text, TASK_RAW_POEM if raw_poem else TASK_READING)
     return np.asarray(model().encode([q], normalize_embeddings=True)[0], dtype=np.float32)

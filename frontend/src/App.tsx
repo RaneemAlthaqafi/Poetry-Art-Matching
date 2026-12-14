@@ -15,6 +15,7 @@ export default function App() {
   const [poem, setPoem] = useState<Poem | null>(null)
   const [result, setResult] = useState<MatchResult | null>(null)
   const [painting, setPainting] = useState<Painting | null>(null)
+  const [withheld, setWithheld] = useState<string | null>(null)
   const [seen, setSeen] = useState<string[]>([])
   const [matching, setMatching] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,6 +44,7 @@ export default function App() {
     setPickerOpen(false)
     setResult(null)
     setPainting(null)
+    setWithheld(null)
     setSeen([])
     setError(null)
     void match(p, [])
@@ -52,7 +54,11 @@ export default function App() {
     setMatching(true)
     setError(null)
     try {
-      const r = await api.match(p.verses, exclude)
+      const r = await api.match(p.verses, exclude, p.title)
+      if ('withheld' in r) {
+        setWithheld(r.message)
+        return
+      }
       setResult(r)
       setPainting(r.painting)
       setSeen([...exclude, r.painting.id])
@@ -106,7 +112,14 @@ export default function App() {
 
         <section className="lg:sticky lg:top-6 lg:self-start">
           <AnimatePresence mode="wait">
-            {matching && !result ? (
+            {withheld ? (
+              <motion.div key="withheld" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
+                <div className="max-w-md">
+                  <p className="font-poem text-3xl leading-relaxed text-gold">صلى الله عليه وسلم</p>
+                  <p className="mt-5 font-poem text-xl leading-9 text-paper">{withheld}</p>
+                </div>
+              </motion.div>
+            ) : matching && !result ? (
               <motion.div key="loading" {...fade} className="panel grid min-h-[60vh] place-items-center">
                 <div className="text-center">
                   <Loader2 className="mx-auto animate-spin text-gold" size={28} />
@@ -142,7 +155,7 @@ export default function App() {
       </main>
 
       <AnimatePresence>
-        {immersive && poem && painting && (
+        {immersive && poem && painting && !withheld && (
           <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} />
         )}
       </AnimatePresence>

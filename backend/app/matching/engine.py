@@ -1,13 +1,14 @@
-"""Poem -> painting matching.
+"""Poem -> painting matching, local and quota-free by default.
 
-  1. reading   LLM imagines the painting the poem would be (metaphor -> imagery).      ~1-2 s
-  2. retrieve  embed the reading, cosine against the painting index, small bonus for
-               shared themes/moods/symbols.                                               ~50 ms
-  3. rerank    a VLM looks at the top candidates' images next to the poem, picks the
-               best one and writes why, in Arabic.                                        ~2-4 s
+Offline, a VLM reads every painting once and writes three views of it, each embedded:
+  0. reading  what it shows (scene, mood, emotions, themes, symbols, colours)
+  1. verses   four lines of Arabic verse written while looking at it
+  2. motifs   the Arabic poetic motifs and the kinds of poem it suits
+Live, the poem is embedded once on the CPU (~0.1-0.3 s) and scored against the three views
+(document expansion: the poem meets Arabic poetry about the painting, not an English caption).
 
-Each step degrades gracefully: without an API key the raw poem is embedded directly against the
-paintings' metadata readings, and the top cosine hit wins.
+Optional, off by default because free LLM quotas run out under load: an LLM reading of the poem and
+a VLM rerank of the top candidates. Both fail fast and fall back to the local result.
 """
 from __future__ import annotations
 
@@ -65,16 +66,24 @@ class Matcher:
         if not (self.s.llm_enabled and self.s.use_poem_reading):
             return None
         try:
-            return poem_reading(text)
+            return poem_reading(text, fail_fast=True)
         except Exception as e:  # noqa: BLE001 - any LLM failure falls back to the raw poem
             log.warning("poem reading failed, using raw poem: %s", e)
             return None
 
     # -- step 2 ---------------------------------------------------------------------------------
-    def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset()):
-        q = embedder.embed_query(reading_to_text(reading) if reading else text, raw_poem=reading is None)
-        scores = self.index.vectors @ q
+    def scores(self, text: str, reading: dict | None = None) -> np.ndarray:
+        """Score every painting: weighted views for the poem itself, plus the LLM reading if there is one."""
+        V = self.index.vectors
+        q = embedder.embed_query(text, raw_poem=True)
+        if V.ndim == 2:                                   # an index built before the poetic views
+            scores = V @ q
+        else:
+            w = np.asarray(self.s.view_weights, dtype=np.float32)
+            scores = (V @ q) @ (w / w.sum())
         if reading:
+            rq = embedder.embed_query(reading_to_text(reading))
+            scores = 0.5 * scores + 0.5 * ((V[:, 0] if V.ndim == 3 else V) @ rq)
             want_themes = _tags(reading, "themes")
             want_feel = _tags(reading, "mood", "emotions")
             want_sym = _tags(reading, "symbols")
@@ -87,7 +96,10 @@ class Matcher:
                     + 0.01 * len(want_sym & _tags(r, "symbols"))
         # famous works get a small lift, so between two equally fitting paintings the one visitors
         # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
-        scores += self.index.fame_bonus
+        return scores + self.index.fame_bonus
+
+    def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset()):
+        scores = self.scores(text, reading)
         scores[self.index.hidden] = -np.inf          # explicit works flagged by the VLM at indexing
         order = np.argsort(-scores)
         out = []
@@ -111,7 +123,8 @@ class Matcher:
             content.append({"type": "text", "text": f"لوحة {n}: «{p.get('title_ar') or p['title']}» — {p['artist']}"})
             content.append({"type": "image_url", "image_url": {"url": img}})
         try:
-            ans = chat_json(self.s.rerank_model, RERANK_SYSTEM, content, max_tokens=400, temperature=0.2)
+            ans = chat_json(self.s.rerank_model, RERANK_SYSTEM, content, max_tokens=400, temperature=0.2,
+                            fail_fast=True)
             ranking = [int(x) for x in ans.get("ranking") or [ans.get("best")] if str(x).isdigit()]
             best = int(ans.get("best") or ranking[0])
             ordered = [best] + [r for r in ranking if r != best] + \
@@ -127,17 +140,33 @@ class Matcher:
         reading = self.read_poem(text)
         cands = self.retrieve(text, reading, self.s.retrieve_k, exclude)
         ranked, reason = self.rerank(text, cands)
+        used_llm = reading is not None or reason is not None
         best_i, best_score = ranked[0]
         best = self.index.paintings[best_i]
         if not reason:
-            reason = self._template_reason(reading, best.get("reading"))
+            reason = self._template_reason(reading, best.get("reading")) or self._local_reason(text, best)
         return {
             "painting": self._public(best, best_score),
             "alternatives": [self._public(self.index.paintings[i], s) for i, s in ranked[1:1 + alternatives]],
             "reason": reason,
             "poem_reading": reading,
-            "mode": "vlm" if self.s.llm_enabled else "basic",
+            "mode": "vlm" if used_llm else "local",
         }
+
+    def _local_reason(self, text: str, painting: dict) -> str | None:
+        """Without an LLM: the Arabic motifs the poem and the painting share, and one of the painting's verses."""
+        r = painting.get("reading") or {}
+        motifs = [m for m in (r.get("motifs_ar") or []) if isinstance(m, str)]
+        if not motifs:
+            return None
+        q = embedder.embed_query(text, raw_poem=True)
+        mv = embedder.embed_motifs(motifs)
+        near = [motifs[i] for i in np.argsort(-(mv @ q))[:2]]
+        out = "تلتقي القصيدة واللوحة في " + " و".join(near) + "."
+        verses = [v for v in (r.get("verses_ar") or []) if isinstance(v, str)]
+        if len(verses) >= 2:
+            out += f" وكأن اللوحة تقول: «{verses[0]} ... {verses[1]}»"
+        return out
 
     @staticmethod
     def _template_reason(poem_r: dict | None, art_r: dict | None) -> str | None:

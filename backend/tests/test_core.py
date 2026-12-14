@@ -8,6 +8,7 @@ from app.matching.prompts import reading_to_text  # noqa: E402
 from app.poetry.arabic import normalize  # noqa: E402
 from app.poetry.build_library import _death_year, _verses, build, pack, unpack  # noqa: E402
 from app.poetry.library import Library  # noqa: E402
+from app.poetry.reverence import mentions_prophet  # noqa: E402
 from app.tts.recitation import diacritic_ratio  # noqa: E402
 
 
@@ -97,3 +98,12 @@ def test_poetry_phones_keep_vowels():
     assert show("سُدولَهُ").replace("ˈ", "") == "suduːlahuː"        # implied long vowel; rhyme vowel said long
     assert "anwaː" in show("أَنواعِ").replace("ˈ", "")                               # و before alif stays a consonant
     assert show("أَرخى سُدولَهُ ، عَلَيَّ").split("،")[0].strip().endswith("hu")  # inside the verse: as written
+
+
+def test_prophet_mentions_withhold_the_painting():
+    for t in ["وَفَمُ الزَمانِ تَبَسُّمٌ وَثَناءُ ... بِمُحَمَّدٍ", "يا رَسولَ اللَهِ", "صَلّى عَلَيكَ اللَهُ يا خَيرَ الأَنامِ",
+              "وللنبيِّ محبةٌ في القلبِ", "فالمصطفى خير الورى", "قصيدة ﷺ"]:
+        assert mentions_prophet(t), t
+    assert mentions_prophet("أمن تذكر جيران بذي سلم", title="البردة")
+    for t in ["وَلَيلٍ كَمَوجِ البَحرِ أَرخى سُدولَهُ", "عمر المختار أسد الصحراء", "فتى نبيه ذكي", "محمديات"]:
+        assert not mentions_prophet(t), t
