@@ -197,7 +197,9 @@ async def voice_upload(request: Request):
         raise HTTPException(413, {"code": "too_large", "message": f"التسجيل أكبر من {settings.voice_max_mb} ميغابايت"})
     data = await request.body()
     try:
-        return voices.save(data, request.client.host if request.client else "?")
+        # behind nginx the address comes in X-Real-IP; the API itself is never exposed directly
+        client = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+        return voices.save(data, client)
     except voices.VoiceError as e:
         raise HTTPException(e.status, {"code": e.code, "message": e.message})
 
