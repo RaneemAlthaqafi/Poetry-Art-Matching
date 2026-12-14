@@ -78,6 +78,11 @@ class PaintingIndex:
                                 or (s.hide_religious_art and depicts_religious_figures(p))
                                 for p in self.paintings], dtype=bool)
         self.shown = int((~self.hidden).sum())
+        # CSLS hub correction from scripts/hubness.py: paintings near every poem are lowered a little
+        hub_path = s.index_dir / "hubness.npy"
+        hub = np.load(hub_path) if hub_path.exists() else None
+        self.hub = hub.astype(np.float32) if hub is not None and len(hub) == len(self.paintings) \
+            else np.zeros(len(self.paintings), dtype=np.float32)
         fame = np.array([p.get("fame") or 0 for p in self.paintings], dtype=np.float32)
         self.fame_bonus = (0.04 * np.log1p(fame) / np.log1p(max(fame.max(), 1))).astype(np.float32)
         self.vlm_readings = sum(1 for p in self.paintings if (p.get("reading") or {}).get("source") != "metadata")
@@ -136,8 +141,14 @@ class Matcher:
         # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
         return scores + self.index.fame_bonus
 
-    def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset()):
-        scores = self.scores(text, reading)
+    def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset(),
+                 recent: set[str] = frozenset()):
+        scores = self.scores(text, reading) - self.s.hub_weight * self.index.hub
+        # paintings this visitor saw lately step back a little: still chosen when clearly the best
+        for pid in recent:
+            i = self.index.by_id.get(pid)
+            if i is not None:
+                scores[i] -= self.s.recent_penalty
         scores[self.index.hidden] = -np.inf          # explicit works flagged by the VLM at indexing
         order = np.argsort(-scores)
         out = []
@@ -174,9 +185,10 @@ class Matcher:
             return cands, None
 
     # -- all ------------------------------------------------------------------------------------
-    def match(self, text: str, alternatives: int = 4, exclude: set[str] = frozenset()) -> dict:
+    def match(self, text: str, alternatives: int = 4, exclude: set[str] = frozenset(),
+              recent: set[str] = frozenset()) -> dict:
         reading = self.read_poem(text)
-        cands = self.retrieve(text, reading, self.s.retrieve_k, exclude)
+        cands = self.retrieve(text, reading, self.s.retrieve_k, exclude, recent)
         ranked, reason = self.rerank(text, cands)
         used_llm = reading is not None or reason is not None
         best_i, best_score = ranked[0]

@@ -29,8 +29,12 @@ def for_poem(poet: str | None, title: str | None, verses: list[list[str]] | None
     if not p:
         return []
     head = normalize(" ".join([title or ""] + [" ".join(v) for v in (verses or [])[:3]]))
-    found = [e for e in _entries() if (e["_poet"] in p or p in e["_poet"]) and e["_match"] in head]
-    found.sort(key=lambda e: e["kind"] != "poet")
+    found, seen = [], set()
+    for e in _entries():
+        if (e["_poet"] in p or p in e["_poet"]) and e["_match"] in head and e["video"] not in seen:
+            seen.add(e["video"])
+            found.append(e)
+    found.sort(key=lambda e: ("poet", "sung", "recited").index(e["kind"]))   # the poet's own voice first
     return [{"kind": e["kind"], "performer": e["performer"], "video": e["video"], "start": e.get("start", 0)}
             for e in found]
 
