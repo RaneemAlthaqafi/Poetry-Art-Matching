@@ -18,6 +18,8 @@ export interface Letter {
   painting?: string
   fx: Ambience[]
   date: string // ISO day the letter was written
+  seal?: string // the letter pressed into the wax
+  recite?: boolean // false: the recipient reads, without the recitation
 }
 
 const PREFIX = '#letter='
@@ -73,6 +75,8 @@ export async function readLetter(hash = location.hash): Promise<Letter | null> {
       painting: typeof l.painting === 'string' && /^[\w-]{1,40}$/.test(l.painting) ? l.painting : undefined,
       fx: (Array.isArray(l.fx) ? l.fx : []).filter((k): k is Ambience => k === 'rain' || k === 'fire'),
       date: str(l.date, 10),
+      seal: sealLetter(l.seal),
+      recite: l.recite !== false,
     }
   } catch {
     return null
@@ -86,4 +90,10 @@ export function oldStyleDate(iso: string) {
   const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(d)
   const greg = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(d)
   return `${hijri} · ${greg}`
+}
+
+/** One Arabic or Latin letter for the wax seal; anything else falls back to «ق». */
+export function sealLetter(x: unknown, fallback = 'ق') {
+  const c = typeof x === 'string' ? [...x.trim()][0] ?? '' : ''
+  return /^[\u0621-\u064A\p{Lu}\p{Ll}]$/u.test(c) ? c : fallback
 }

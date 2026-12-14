@@ -1,9 +1,10 @@
-import { Check, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Volume2, X } from 'lucide-react'
+import { Check, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Volume2, VolumeX, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
 import { api, type Painting, type Poem } from '../api'
-import { letterLink } from '../gift/letter'
+import { letterLink, sealLetter } from '../gift/letter'
+import { WaxSeal } from './LetterView'
 import { canMakeVideo, formats, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
 
@@ -19,7 +20,7 @@ export function GiftDialog({
   onClose,
 }: {
   poem: Poem
-  painting: Painting
+  painting: Painting | null
   verseIds: number[]
   take: Take
   speed: number
@@ -29,12 +30,18 @@ export function GiftDialog({
   const [from, setFrom] = useState('')
   const [message, setMessage] = useState('')
   const [fx, setFx] = useState<Set<Ambience>>(new Set(['rain']))
-  const [useVoice, setUseVoice] = useState(!!take)
+  // the sound of the verses: the reader's own take, the site's recitation, or none (read in silence)
+  const [sound, setSound] = useState<'voice' | 'tts' | 'none'>(take ? 'voice' : 'tts')
+  const useVoice = sound === 'voice' && !!take
+  // what the gift carries: both, or only one of them (no painting at all when the poem may not have one)
+  const [content, setContent] = useState<'both' | 'poem' | 'painting'>(painting ? 'both' : 'poem')
+  const art = content === 'poem' ? null : painting
+  const withPoem = content !== 'painting'
   const [kind, setKind] = useState<'letter' | 'video'>('letter')
 
   // the verses the gift carries: those the reader recorded, or those selected on the page
   const ids = useVoice && take ? take.verses : verseIds.length ? verseIds : poem.verses.map((_, i) => i)
-  const verses = ids.map((i) => poem.verses[i]).filter(Boolean)
+  const verses = withPoem ? ids.map((i) => poem.verses[i]).filter(Boolean) : []
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -70,9 +77,11 @@ export function GiftDialog({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-poem text-3xl text-paper">أهدِ القصيدة</h2>
+            <h2 className="font-poem text-3xl text-paper">{withPoem ? 'أهدِ القصيدة' : 'أهدِ اللوحة'}</h2>
             <p className="mt-1 text-sm text-muted">
-              «{poem.title}» مع لوحة {painting.title_ar || painting.title}
+              {withPoem && `«${poem.title}»`}
+              {withPoem && art && ' مع '}
+              {art && `لوحة ${art.title_ar || art.title}`}
             </p>
           </div>
           <button onClick={onClose} className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink-3 hover:text-paper" aria-label="إغلاق">
@@ -80,7 +89,24 @@ export function GiftDialog({
           </button>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-3">
+        {painting && (
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted">تحمل الهدية:</span>
+            {(
+              [
+                ['both', 'القصيدة واللوحة'],
+                ['poem', 'القصيدة وحدها'],
+                ['painting', 'اللوحة وحدها'],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} onClick={() => setContent(k)} aria-pressed={content === k} className={`chip transition ${content === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="text-xs text-paper-dim">
             إلى
             <input value={to} onChange={(e) => setTo(e.target.value.slice(0, 60))} placeholder="اسم من تهديه" className={`${input} mt-1`} />
@@ -95,7 +121,7 @@ export function GiftDialog({
               value={message}
               onChange={(e) => setMessage(e.target.value.slice(0, 280))}
               rows={2}
-              placeholder="أهديك هذه الأبيات لأنها تشبهك…"
+              placeholder={withPoem ? 'أهديك هذه الأبيات لأنها تشبهك…' : 'أهديك هذه اللوحة لأنها تشبهك…'}
               className={`${input} mt-1 resize-none font-poem text-base`}
             />
           </label>
@@ -113,15 +139,20 @@ export function GiftDialog({
               <Icon size={12} /> {label}
             </button>
           ))}
-          {take && (
+          {withPoem && (
             <>
-              <span className="ms-3 text-muted">الصوت:</span>
-              <button onClick={() => setUseVoice(true)} aria-pressed={useVoice} className={`chip transition ${useVoice ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                <Mic size={12} /> بصوتك
-              </button>
-              <button onClick={() => setUseVoice(false)} aria-pressed={!useVoice} className={`chip transition ${!useVoice ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                <Volume2 size={12} /> الإلقاء الآلي
-              </button>
+              <span className="ms-3 text-muted">الإلقاء:</span>
+              {(
+                [
+                  ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
+                  ['tts', 'الإلقاء الآلي', Volume2],
+                  ['none', 'بلا إلقاء', VolumeX],
+                ] as const
+              ).map(([k, label, Icon]) => (
+                <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                  <Icon size={12} /> {label}
+                </button>
+              ))}
             </>
           )}
         </div>
@@ -144,17 +175,19 @@ export function GiftDialog({
         </div>
 
         {kind === 'letter' ? (
-          <LetterPanel poem={poem} painting={painting} verses={verses} to={to} from={from} message={message} fx={[...fx]} voice={useVoice && !!take} />
+          <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} voice={withPoem && useVoice} recite={sound !== 'none'} />
         ) : (
           <VideoPanel
+            key={content + sound}
             poem={poem}
-            painting={painting}
+            painting={art}
             verses={verses}
             to={to}
             from={from}
             message={message}
             fx={[...fx]}
-            take={useVoice ? take : null}
+            take={withPoem && useVoice ? take : null}
+            silent={sound === 'none'}
             speed={speed}
           />
         )}
@@ -172,18 +205,22 @@ function LetterPanel({
   message,
   fx,
   voice,
+  recite,
 }: {
   poem: Poem
-  painting: Painting
+  painting: Painting | null
   verses: Poem['verses']
   to: string
   from: string
   message: string
   fx: Ambience[]
   voice: boolean
+  recite: boolean
 }) {
   const [link, setLink] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [sealInput, setSealInput] = useState('')
+  const seal = sealLetter(sealInput, sealLetter(from))
 
   // the link is rebuilt whenever the letter changes, so what is sent is what is shown
   useEffect(() => {
@@ -194,35 +231,55 @@ function LetterPanel({
       to: to.trim(),
       from: from.trim(),
       message: message.trim(),
-      title: poem.title,
-      poet: poem.poet,
+      title: verses.length ? poem.title : '',
+      poet: verses.length ? poem.poet : '',
       verses: verses.slice(0, 24),
-      poem: poem.source === 'library' ? poem.id : undefined,
-      painting: painting.id,
+      poem: verses.length && poem.source === 'library' ? poem.id : undefined,
+      painting: painting?.id,
       fx,
       date: new Date().toISOString().slice(0, 10),
+      seal,
+      recite: verses.length ? recite : undefined,
     }).then((l) => live && setLink(l))
     return () => {
       live = false
     }
-  }, [poem, painting.id, verses, to, from, message, fx.join()])
+  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite])
 
-  const note = `${to.trim() ? `إلى ${to.trim()}: ` : ''}رسالة فيها قصيدة ولوحة، افتحها هنا`
+  const what = verses.length && painting ? 'قصيدة ولوحة' : verses.length ? 'قصيدة' : 'لوحة'
+  const note = `${to.trim() ? `إلى ${to.trim()}: ` : ''}رسالة فيها ${what}، افتحها هنا`
   const copy = async () => {
     if (!link) return
     await navigator.clipboard.writeText(link)
     setCopied(true)
   }
-  const share = () => link && navigator.share?.({ title: `رسالة: ${poem.title}`, text: note, url: link }).catch(() => {})
+  const share = () => link && navigator.share?.({ title: verses.length ? `رسالة: ${poem.title}` : 'رسالة', text: note, url: link }).catch(() => {})
 
   const btn = 'btn-ghost !justify-center !py-2 text-sm'
   return (
     <div className="mt-5">
       <p className="text-sm leading-7 text-paper-dim">
-        رسالة على ورق قديم بختم من شمع: يفتحها من تهديه فيرى اللوحة والأبيات ويسمع إلقاءها
+        رسالة على ورق قديم بختم من شمع: يفتحها من تهديه فيرى{' '}
+        {verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
+        {verses.length && recite ? ' ويسمع إلقاءها' : ''}
         {fx.length ? ' مع صوت ' + fx.map((k) => (k === 'rain' ? 'المطر' : 'النار')).join(' و') : ''}. كل ما فيها محفوظ داخل الرابط نفسه، فلا تمر
         بخوادمنا ولا تنتهي صلاحيتها.
       </p>
+      <div className="mt-4 flex items-center gap-3">
+        <WaxSeal letter={seal} className="size-12 shrink-0" />
+        <label className="text-xs text-paper-dim">
+          الحرف على الختم
+          <input
+            value={sealInput}
+            onChange={(e) => setSealInput([...e.target.value.trim()].slice(-1).join(''))}
+            placeholder={seal}
+            maxLength={2}
+            aria-label="الحرف على ختم الرسالة"
+            className="mt-1 block w-16 rounded-xl border border-line bg-ink/60 px-3 py-1.5 text-center font-poem text-lg text-paper outline-none placeholder:text-muted focus:border-gold/60"
+          />
+        </label>
+        <p className="text-xs leading-6 text-muted">حرف من اسمك أو اسم من تهديه، يُطبع على الشمع.</p>
+      </div>
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <button onClick={copy} disabled={!link} className={btn}>
           {copied ? <Check size={14} className="text-gold" /> : <Copy size={14} />} {copied ? 'نُسخ' : 'نسخ الرابط'}
@@ -231,7 +288,7 @@ function LetterPanel({
           <MessageCircle size={14} /> واتساب
         </a>
         <a
-          href={link ? `mailto:?subject=${encodeURIComponent(`رسالة: ${poem.title}`)}&body=${encodeURIComponent(`${note}\n\n${link}${from.trim() ? `\n\n${from.trim()}` : ''}`)}` : undefined}
+          href={link ? `mailto:?subject=${encodeURIComponent(verses.length ? `رسالة: ${poem.title}` : 'رسالة')}&body=${encodeURIComponent(`${note}\n\n${link}${from.trim() ? `\n\n${from.trim()}` : ''}`)}` : undefined}
           className={btn}
         >
           <Mail size={14} /> بريد
@@ -264,16 +321,18 @@ function VideoPanel({
   message,
   fx,
   take,
+  silent,
   speed,
 }: {
   poem: Poem
-  painting: Painting
+  painting: Painting | null
   verses: Poem['verses']
   to: string
   from: string
   message: string
   fx: Ambience[]
   take: Take
+  silent: boolean
   speed: number
 }) {
   const all = useMemo(formats, [])
@@ -302,9 +361,21 @@ function VideoPanel({
     const ctl = new AbortController()
     abort.current = ctl
     try {
-      let audio: Blob
-      let timeline: Timed[]
-      if (take) {
+      let audio: Blob | null = null
+      let timeline: Timed[] = []
+      let length: number | undefined
+      if (!verses.length) {
+        // the painting alone: no voice, only the ambience and the dedication
+      } else if (silent) {
+        // read in silence: each verse stays long enough to be read slowly, longer verses a little longer
+        let t = 0
+        timeline = verses.slice(0, 40).map((verse) => {
+          const start = t
+          t += Math.min(9, 3.5 + verse.join(' ').split(/\s+/).length * 0.35)
+          return { verse, start }
+        })
+        length = t
+      } else if (take) {
         audio = take.blob
         timeline = take.verses.map((vi, k) => ({ verse: poem.verses[vi], start: take.marks[k] ?? 0 }))
       } else {
@@ -318,15 +389,16 @@ function VideoPanel({
       const out = await renderGift(
         {
           format,
-          image: `/api/paintings/${encodeURIComponent(painting.id)}/image.jpg`,
+          image: painting ? `/api/paintings/${encodeURIComponent(painting.id)}/image.jpg` : null,
           audio,
+          length,
           timeline,
-          title: poem.title,
-          poet: poem.poet,
+          title: verses.length ? poem.title : '',
+          poet: verses.length ? poem.poet : '',
           to: to.trim(),
           from: from.trim(),
           message: message.trim(),
-          painting: `${painting.title_ar || painting.title} · ${painting.artist_ar || painting.artist}`,
+          painting: painting ? `${painting.title_ar || painting.title} · ${painting.artist_ar || painting.artist}` : '',
           fx,
           canvas: canvas.current ?? undefined,
         },
@@ -345,10 +417,10 @@ function VideoPanel({
     }
   }
 
-  const fileName = `${poem.title}-${format.id}`.replace(/[\\/:*?"<>|]/g, '')
+  const fileName = `${verses.length ? poem.title : painting?.title_ar || painting?.title || 'إهداء'}-${format.id}`.replace(/[\\/:*?"<>|]/g, '')
   const file = video ? new File([video.blob], `${fileName}.${video.ext}`, { type: video.blob.type }) : null
   const canShareFile = !!file && !!navigator.canShare?.({ files: [file] })
-  const share = () => file && navigator.share({ files: [file], title: poem.title }).catch(() => {})
+  const share = () => file && navigator.share({ files: [file], title: verses.length ? poem.title : 'إهداء' }).catch(() => {})
 
   return (
     <div className="mt-5">

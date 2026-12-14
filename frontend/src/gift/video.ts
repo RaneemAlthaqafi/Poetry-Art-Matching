@@ -38,8 +38,9 @@ export interface Timed {
 
 export interface GiftInput {
   format: Format
-  image: string // same-origin URL, so the canvas stays exportable
-  audio: Blob
+  image: string | null // same-origin URL, so the canvas stays exportable; null: the poem alone
+  audio: Blob | null // null: no recitation, only the ambience
+  length?: number // seconds the verses (or the painting) stay when there is no recitation
   timeline: Timed[]
   title: string
   poet: string
@@ -59,6 +60,7 @@ export interface GiftVideo {
 
 const INTRO = 3.2
 const OUTRO = 3
+const HOLD = 9 // how long the painting alone stays on screen
 
 function pickMime() {
   const options = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
@@ -108,13 +110,14 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
   canvas.height = H
   const ctx = canvas.getContext('2d')!
 
-  const [img] = await Promise.all([loadImage(input.image), document.fonts.load(`${Math.round(60 * u)}px Amiri`), document.fonts.load(`${Math.round(30 * u)}px "IBM Plex Sans Arabic"`)])
+  const [img] = await Promise.all([input.image ? loadImage(input.image) : Promise.resolve(null), document.fonts.load(`${Math.round(60 * u)}px Amiri`), document.fonts.load(`${Math.round(30 * u)}px "IBM Plex Sans Arabic"`)])
 
   // -- sound: voice + ambience into one recording node (nothing plays on the speakers) --------
   const ac = new AudioContext()
   const dest = ac.createMediaStreamDestination()
-  const voice = await ac.decodeAudioData(await input.audio.arrayBuffer())
-  const voiceLen = Math.min(voice.duration, f.max - INTRO - OUTRO)
+  const voice = input.audio ? await ac.decodeAudioData(await input.audio.arrayBuffer()) : null
+  const voiceLen = Math.min(voice ? voice.duration : input.length ?? HOLD, f.max - INTRO - OUTRO)
+  const hasVerses = input.timeline.length > 0
   const total = INTRO + voiceLen + OUTRO
   const ambience = new AmbienceSound(ac, dest)
 
@@ -123,7 +126,26 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
   const fx = new Set(input.fx)
   const drift = (t: number) => 1.04 + 0.08 * (t / total)
 
+  const drawBackdrop = (t: number) => {
+    const g = ctx.createLinearGradient(0, 0, 0, H)
+    g.addColorStop(0, '#1d1812')
+    g.addColorStop(1, '#0c0a08')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+    const glow = ctx.createRadialGradient(W / 2, H * (0.42 + 0.03 * Math.sin(t / 5)), 0, W / 2, H / 2, Math.max(W, H) * 0.6)
+    glow.addColorStop(0, 'rgba(214, 178, 110, 0.16)')
+    glow.addColorStop(1, 'rgba(214, 178, 110, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, W, H)
+    // a thin gold frame, like the border of an old manuscript page
+    ctx.strokeStyle = 'rgba(214, 178, 110, 0.35)'
+    ctx.lineWidth = 2 * u
+    ctx.strokeRect(40 * u, 40 * u, W - 80 * u, H - 80 * u)
+    ctx.strokeRect(52 * u, 52 * u, W - 104 * u, H - 104 * u)
+  }
+
   const drawPainting = (t: number) => {
+    if (!img) return drawBackdrop(t)
     // a blurred, darkened copy fills the frame; the painting itself sits whole on top of it
     const cover = Math.max(W / img.width, H / img.height) * 1.1
     ctx.save()
@@ -133,9 +155,11 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     ctx.fillStyle = 'rgba(10, 8, 6, 0.35)'
     ctx.fillRect(0, 0, W, H)
 
-    const box = portrait
-      ? { x: 70 * u, y: 150 * u, w: W - 140 * u, h: H * 0.5 }
-      : { x: W * 0.47, y: 70 * u, w: W * 0.5, h: H - 140 * u }
+    const box = !hasVerses
+      ? { x: 70 * u, y: 170 * u, w: W - 140 * u, h: H - 400 * u }
+      : portrait
+        ? { x: 70 * u, y: 150 * u, w: W - 140 * u, h: H * 0.5 }
+        : { x: W * 0.47, y: 70 * u, w: W * 0.5, h: H - 140 * u }
     const fit = Math.min(box.w / img.width, box.h / img.height)
     const pw = img.width * fit
     const ph = img.height * fit
@@ -168,7 +192,11 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
   }
 
   // the text column: under the painting in portrait, beside it in landscape
-  const col = portrait ? { x: W / 2, w: W - 140 * u, top: 150 * u + H * 0.5 + 60 * u } : { x: W * 0.235, w: W * 0.4, top: 0 }
+  const col = !img || !hasVerses
+    ? { x: W / 2, w: W - 220 * u, top: 220 * u }
+    : portrait
+      ? { x: W / 2, w: W - 140 * u, top: 150 * u + H * 0.5 + 60 * u }
+      : { x: W * 0.235, w: W * 0.4, top: 0 }
 
   const drawVerse = (verse: Verse, alpha: number) => {
     ctx.save()
@@ -180,7 +208,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     const lines = verse.flatMap((h) => wrap(ctx, h, col.w))
     const lh = size * 1.75
     const block = lines.length * lh
-    const cy = portrait ? col.top + (H - 170 * u - col.top) / 2 : H / 2
+    const cy = !img ? H / 2 : portrait ? col.top + (H - 170 * u - col.top) / 2 : H / 2
     ctx.shadowColor = 'rgba(0,0,0,0.8)'
     ctx.shadowBlur = 18 * u
     lines.forEach((l, i) => text(l, col.x, cy - block / 2 + lh * (i + 0.72), size, '#f3ead8'))
@@ -194,13 +222,13 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     ctx.direction = 'rtl'
 
     // header: poem and poet
-    const head = portrait ? 92 * u : 120 * u
-    text(input.title, col.x, head, 40 * u, '#d6b26e')
+    const head = portrait || !img ? 110 * u : 120 * u
+    if (input.title) text(input.title, col.x, head, 40 * u, '#d6b26e')
     if (input.poet) text(input.poet, col.x, head + 46 * u, 26 * u, 'rgba(243,234,216,0.7)', 'sans')
 
     // the verse heard now
     const v = t - INTRO
-    if (v >= 0 && v < voiceLen) {
+    if (hasVerses && v >= 0 && v < voiceLen) {
       let i = 0
       while (i + 1 < input.timeline.length && v >= input.timeline[i + 1].start) i++
       const start = input.timeline[i]?.start ?? 0
@@ -214,7 +242,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     ctx.save()
     ctx.globalAlpha = 0.65
     const foot = H - 60 * u
-    text(input.painting, col.x, foot - 34 * u, 22 * u, '#f3ead8', 'sans')
+    if (input.painting) text(input.painting, col.x, foot - 34 * u, (hasVerses ? 22 : 28) * u, '#f3ead8', 'sans')
     text('قصيدة ولوحة', col.x, foot, 22 * u, '#d6b26e', 'sans', '500')
     ctx.restore()
 
@@ -245,7 +273,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     const intro = [
       ...(input.to ? [{ s: `إلى ${input.to}`, size: 70 * u, color: '#d6b26e' }] : [{ s: 'إهداء', size: 70 * u, color: '#d6b26e' }]),
       ...(input.message ? [{ s: input.message, size: 44 * u, color: '#f3ead8' }] : []),
-      { s: `${input.title}${input.poet ? ' · ' + input.poet : ''}`, size: 30 * u, color: 'rgba(243,234,216,0.65)', font: 'sans' },
+      ...(input.title ? [{ s: `${input.title}${input.poet ? ' · ' + input.poet : ''}`, size: 30 * u, color: 'rgba(243,234,216,0.65)', font: 'sans' }] : []),
     ]
     card(t < INTRO - 0.8 ? 1 : 1 - ease((t - (INTRO - 0.8)) / 0.8), intro)
     const outro = [
@@ -269,12 +297,14 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
   const t0 = ac.currentTime
   for (const k of fx) ambience.start(k, k === 'rain' ? 0.25 : 0.3)
   const src = ac.createBufferSource()
-  src.buffer = voice
-  const gain = ac.createGain()
-  src.connect(gain).connect(dest)
-  src.start(t0 + INTRO, 0, voiceLen)
-  gain.gain.setValueAtTime(1, t0 + INTRO + voiceLen - 0.6)
-  gain.gain.linearRampToValueAtTime(0, t0 + INTRO + voiceLen)
+  if (voice) {
+    src.buffer = voice
+    const gain = ac.createGain()
+    src.connect(gain).connect(dest)
+    src.start(t0 + INTRO, 0, voiceLen)
+    gain.gain.setValueAtTime(1, t0 + INTRO + voiceLen - 0.6)
+    gain.gain.linearRampToValueAtTime(0, t0 + INTRO + voiceLen)
+  }
 
   // the audio clock leads; frames follow it, so a slow frame never puts the words out of step
   await new Promise<void>((ok) => {

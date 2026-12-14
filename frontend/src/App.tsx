@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, Loader2, Palette, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Gift, Loader2, Palette, Wand2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
@@ -119,7 +119,7 @@ export default function App() {
           ) : (
             <PoemPicker library={!!status?.library} onPick={pick} />
           )}
-          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} onGift={painting && !withheld ? () => setGift(true) : undefined} />}
+          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} onGift={painting || withheld ? () => setGift(true) : undefined} />}
         </section>
 
         <section ref={stage} className={`scroll-mt-4 lg:sticky lg:top-6 lg:self-start ${poem ? 'max-lg:order-first' : ''}`}>
@@ -129,6 +129,9 @@ export default function App() {
                 <div className="max-w-md">
                   <p className="font-poem text-3xl leading-relaxed text-gold">صلى الله عليه وسلم</p>
                   <p className="mt-5 font-poem text-xl leading-9 text-paper">{withheld}</p>
+                  <button onClick={() => setGift(true)} className="btn-ghost mt-6 !py-1.5 text-xs">
+                    <Gift size={13} /> أهدِ القصيدة
+                  </button>
                 </div>
               </motion.div>
             ) : matching && !result ? (
@@ -168,10 +171,10 @@ export default function App() {
         {immersive && poem && painting && !withheld && (
           <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} />
         )}
-        {gift && poem && painting && !withheld && (
+        {gift && poem && (painting || withheld) && (
           <GiftDialog
             poem={poem}
-            painting={painting}
+            painting={withheld ? null : painting}
             verseIds={verseIds}
             take={mode === 'record' ? voice.take : null}
             speed={rec.speed}

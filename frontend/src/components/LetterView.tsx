@@ -26,7 +26,7 @@ export function LetterView() {
   const [stage, setStage] = useState<'sealed' | 'opening' | 'open'>('sealed')
   const [fx, setFx] = useState<Set<Ambience>>(new Set())
   const sound = useRef<AmbienceSound | null>(null)
-  const rec = useRecitation(letter?.verses ?? null)
+  const rec = useRecitation(letter?.verses.length && letter.recite !== false ? letter.verses : null)
 
   useEffect(() => {
     void readLetter().then((l) => {
@@ -116,6 +116,8 @@ export function LetterView() {
                 </figure>
               )}
 
+              {letter.verses.length > 0 && (
+              <>
               <div className="mt-10 text-center">
                 <h2 className="font-poem text-2xl">{letter.title}</h2>
                 {letter.poet && <p className="mt-1 font-poem opacity-70">{letter.poet}</p>}
@@ -139,16 +141,20 @@ export function LetterView() {
                   ),
                 )}
               </div>
+              </>
+              )}
 
               <p className="mt-12 text-left font-poem text-2xl">{letter.from ? `المخلص، ${letter.from}` : 'مع خالص المودة'}</p>
-              <WaxSeal className="absolute -bottom-7 left-1/2 size-16 -translate-x-1/2" />
+              <WaxSeal letter={letter.seal} className="absolute -bottom-7 left-1/2 size-16 -translate-x-1/2" />
             </article>
 
             <div className="mt-14 flex flex-wrap items-center justify-center gap-2">
-              <button onClick={rec.toggle} disabled={rec.state === 'loading'} className="btn-gold !py-2.5">
-                {rec.state === 'loading' ? <Loader2 size={16} className="animate-spin" /> : rec.state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
-                {rec.state === 'playing' ? 'إيقاف' : 'استمع للأبيات'}
-              </button>
+              {letter.verses.length > 0 && letter.recite !== false && (
+                <button onClick={rec.toggle} disabled={rec.state === 'loading'} className="btn-gold !py-2.5">
+                  {rec.state === 'loading' ? <Loader2 size={16} className="animate-spin" /> : rec.state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
+                  {rec.state === 'playing' ? 'إيقاف' : 'استمع للأبيات'}
+                </button>
+              )}
               {(
                 [
                   ['rain', 'مطر', CloudRain],
@@ -230,7 +236,7 @@ function Envelope({ letter, opening, onOpen }: { letter: Letter; opening: boolea
             animate={opening ? { x: -26, y: 40, rotate: -35, opacity: 0 } : { x: 0, y: 0, rotate: 0, opacity: 1 }}
             transition={{ duration: 0.6, ease: 'easeIn' }}
           >
-            <WaxSeal className="size-full" />
+            <WaxSeal letter={letter.seal} className="size-full" />
           </motion.span>
           <motion.span
             className="absolute inset-0"
@@ -238,7 +244,7 @@ function Envelope({ letter, opening, onOpen }: { letter: Letter; opening: boolea
             animate={opening ? { x: 26, y: 46, rotate: 30, opacity: 0 } : { x: 0, y: 0, rotate: 0, opacity: 1 }}
             transition={{ duration: 0.6, ease: 'easeIn' }}
           >
-            <WaxSeal className="size-full" />
+            <WaxSeal letter={letter.seal} className="size-full" />
           </motion.span>
           {!opening && <span className="absolute inset-0 animate-ping rounded-full bg-[#a01e1e]/20 [animation-duration:2.4s]" />}
         </button>
@@ -250,8 +256,8 @@ function Envelope({ letter, opening, onOpen }: { letter: Letter; opening: boolea
   )
 }
 
-/** A wax seal pressed with «ق» (for قصيدة), drawn in SVG. */
-function WaxSeal({ className = '' }: { className?: string }) {
+/** A wax seal pressed with a letter the sender chose («ق» for قصيدة by default), drawn in SVG. */
+export function WaxSeal({ className = '', letter = 'ق' }: { className?: string; letter?: string }) {
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden>
       <defs>
@@ -269,10 +275,10 @@ function WaxSeal({ className = '' }: { className?: string }) {
       <circle cx="50" cy="50" r="30" fill="none" stroke="#5a0f0b" strokeWidth="2.5" opacity="0.7" />
       <circle cx="50" cy="50" r="33" fill="none" stroke="#e06a55" strokeWidth="1" opacity="0.35" />
       <text x="50" y="63" textAnchor="middle" fontFamily="Amiri, serif" fontSize="38" fill="#5a0f0b" opacity="0.85">
-        ق
+        {letter}
       </text>
       <text x="49" y="62" textAnchor="middle" fontFamily="Amiri, serif" fontSize="38" fill="#e8806a" opacity="0.45">
-        ق
+        {letter}
       </text>
     </svg>
   )
