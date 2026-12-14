@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .config import get_settings
+from .poetry.arabic import clean
 from .poetry.library import get_library
 from .poetry.samples import SAMPLES
 
@@ -121,8 +122,8 @@ class MatchIn(BaseModel):
 
 def _poem_text(verses: list[list[str]] | None, text: str | None) -> str:
     if verses:
-        return "\n".join(" ... ".join(h for h in v if h) for v in verses)[:6000]
-    return (text or "").strip()
+        return clean("\n".join(" ... ".join(h for h in v if h) for v in verses))[:6000]
+    return clean(text or "").strip()
 
 
 @app.post("/api/match")
@@ -147,7 +148,7 @@ class ReciteIn(BaseModel):
 @app.post("/api/recite")
 def recite(body: ReciteIn):
     verses = body.verses or [[ln] for ln in (body.text or "").splitlines() if ln.strip()]
-    verses = [v for v in verses if any(h.strip() for h in v)][:60]
+    verses = [[clean(h) for h in v] for v in verses if any(h.strip() for h in v)][:60]
     if not verses:
         raise HTTPException(400, {"code": "empty_poem", "message": "لا يوجد نص لإلقائه"})
 

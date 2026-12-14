@@ -13,3 +13,4 @@ catt-tashkeel>=1.0.2    # diacritizer used by the TTS front end for unvowelled t
 soundfile>=0.12
 huggingface-hub>=0.24
 pyarrow>=15             # reads the Ashaar dataset when building the poetry library
+dhad>=0.1.0a1           # Arabic normalisation (search index, queries, cleaning poems)

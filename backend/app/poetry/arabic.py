@@ -1,18 +1,27 @@
-"""Arabic text normalisation shared by the library builder and the search queries."""
+"""Arabic text normalisation, built on dhad (https://github.com/dhad-ai/dhad).
+
+Two profiles, used consistently:
+  * clean():     dhad "embedding" - lossless: presentation forms to letters, tatweel and bidi controls
+                 removed, harakat kept. Applied to every poem we store, show, match or recite.
+  * normalize(): dhad "search" plus teh marbuta -> heh and alef maqsura -> yeh, then hamza seats
+                 folded: what the full-text index stores and what queries are turned into.
+"""
 import re
 
-_TASHKEEL = re.compile(r"[ؐ-ًؚ-ٰٟۖ-ۭـ]")
+import dhad
+
+_TASHKEEL = re.compile(r"[ً-ْٰ]")
 _NON_LETTER = re.compile(r"[^ء-ي0-9a-zA-Z]+")
-_MAP = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "ء", "ئ": "ء"})
+_HAMZA_SEATS = str.maketrans({"ؤ": "ء", "ئ": "ء"})   # writers place hamza inconsistently: التنائي / التناءي
 
 
-def strip_tashkeel(text: str) -> str:
-    return _TASHKEEL.sub("", text or "")
+def clean(text: str) -> str:
+    return dhad.normalize(text or "", "embedding")
 
 
 def normalize(text: str) -> str:
-    """Letters only, no diacritics, unified alef/yaa/taa marbuta: what is indexed and searched."""
-    return _NON_LETTER.sub(" ", strip_tashkeel(text).translate(_MAP)).strip()
+    folded = dhad.normalize(text or "", "search", enable=["teh_marbuta_to_heh", "alef_maqsura_to_yeh"])
+    return _NON_LETTER.sub(" ", folded.translate(_HAMZA_SEATS)).strip()
 
 
 def tashkeel_ratio(text: str) -> float:

@@ -22,7 +22,7 @@ import zlib
 from pathlib import Path
 
 from ..config import get_settings
-from .arabic import normalize, tashkeel_ratio
+from .arabic import clean, normalize, tashkeel_ratio
 
 DATASET = "arbml/ashaar"
 COPYRIGHT_YEAR = 1975          # poets who died before this year (50 years and more) are public domain
@@ -131,7 +131,7 @@ def unpack(blob: bytes) -> list[list[str]]:
 
 
 def _verses(hemistichs: list[str], free: bool) -> tuple[str, list[list[str]]]:
-    lines = [re.sub(r"\s+", " ", h).strip() for h in hemistichs or []]
+    lines = [re.sub(r"\s+", " ", clean(h)).strip() for h in hemistichs or []]
     lines = [h for h in lines if h]
     if free:
         return "lines", [[h] for h in lines]
@@ -178,7 +178,7 @@ def build(files: list[str], out: Path) -> dict:
     pid = 0
     for r in _rows(files):
         stats["rows"] += 1
-        shown = re.sub(r"\s+", " ", r["poet name"] or "").strip()
+        shown = re.sub(r"\s+", " ", clean(r["poet name"] or "")).strip()
         name = normalize(shown)
         if not name or not public_domain(name):
             stats["skipped_rights"] += 1
@@ -199,7 +199,7 @@ def build(files: list[str], out: Path) -> dict:
                        (poet_id[name], shown, name, era_id[era_of(name)], poet_desc.get(name)))
         url = r["poem url"] or ""
         host = url.split("/")[2] if "//" in url else ""
-        title = (r["poem title"] or "").strip() or verses[0][0]
+        title = clean(r["poem title"] or "").strip() or verses[0][0]
         row = (poet_id[name], title, meter, (r["poem theme"] or "").replace("قصيدة ", "") or None, layout,
                pack(verses), url or None, SOURCES.get(host, host or None),
                era_id[era_of(name)], quality)
@@ -234,8 +234,10 @@ def build(files: list[str], out: Path) -> dict:
     db.commit()
     db.execute("VACUUM")
     db.close()
-    out.unlink(missing_ok=True)
-    tmp.rename(out)
+    try:
+        tmp.replace(out)
+    except PermissionError:
+        raise SystemExit(f"{out} is open (is the API running?). Stop it, then: move {tmp.name} to {out.name}")
     stats["poets"] = len(poet_id)
     stats["seconds"] = int(time.time() - t0)
     return dict(stats)
