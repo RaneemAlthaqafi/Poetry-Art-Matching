@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AmbienceSound, type Ambience } from '../ambience'
 import { api, type Painting } from '../api'
 import { oldStyleDate, readLetter, type Letter } from '../gift/letter'
+import { arabicDay, fetchVoice } from '../gift/voice'
 import { useRecitation } from '../useRecitation'
 
 const INK = '#3a2716'
@@ -26,7 +27,11 @@ export function LetterView() {
   const [stage, setStage] = useState<'sealed' | 'opening' | 'open'>('sealed')
   const [fx, setFx] = useState<Set<Ambience>>(new Set())
   const sound = useRef<AmbienceSound | null>(null)
-  const rec = useRecitation(letter?.verses.length && letter.recite !== false ? letter.verses : null)
+  const voice = useSenderVoice(letter?.vo)
+  // the site's recitation: when the sender chose it, or as a fallback once their recording is gone
+  const ttsAllowed = !!letter?.verses.length && (letter.recite !== false || voice.state === 'gone')
+  const rec = useRecitation(ttsAllowed ? letter!.verses : null)
+  const lit = (vi: number, pi: number) => voice.verse === vi || (rec.active?.verse === vi && (rec.active.part === pi || pi < 0))
 
   useEffect(() => {
     void readLetter().then((l) => {
@@ -129,13 +134,13 @@ export function LetterView() {
                   v.length === 2 ? (
                     <div key={vi} className="grid grid-cols-2 gap-x-8 text-center max-sm:grid-cols-1">
                       {v.map((h, pi) => (
-                        <p key={pi} className="font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: rec.active?.verse === vi && rec.active.part === pi ? '#8a2a12' : INK }}>
+                        <p key={pi} className="font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: lit(vi, pi) ? '#8a2a12' : INK }}>
                           {h}
                         </p>
                       ))}
                     </div>
                   ) : (
-                    <p key={vi} className="text-center font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: rec.active?.verse === vi ? '#8a2a12' : INK }}>
+                    <p key={vi} className="text-center font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: lit(vi, -1) ? '#8a2a12' : INK }}>
                       {v.join(' ')}
                     </p>
                   ),
@@ -149,12 +154,23 @@ export function LetterView() {
                   {letter.from ? `أُلقيت هذه الأبيات بصوت ${letter.from}` : 'أُلقيت هذه الأبيات بصوت مرسلها'}، وتجد التسجيل مرفقاً مع هذه الرسالة.
                 </p>
               )}
+              {letter.vo && letter.verses.length > 0 && voice.state !== 'gone' && (
+                <p className="mt-8 text-center font-poem text-lg opacity-75">
+                  {letter.from ? `أُلقيت هذه الأبيات بصوت ${letter.from}` : 'أُلقيت هذه الأبيات بصوت مرسلها'}، فاستمع إليها أسفل الرسالة.
+                </p>
+              )}
               <p className="mt-12 text-left font-poem text-2xl">{letter.from ? `المخلص، ${letter.from}` : 'مع خالص المودة'}</p>
               <WaxSeal letter={letter.seal} className="absolute -bottom-7 left-1/2 size-16 -translate-x-1/2" />
             </article>
 
             <div className="mt-14 flex flex-wrap items-center justify-center gap-2">
-              {letter.verses.length > 0 && letter.recite !== false && (
+              {letter.vo && voice.state !== 'gone' && (
+                <button onClick={voice.toggle} disabled={voice.state === 'loading' || voice.state === 'error'} className="btn-gold !py-2.5">
+                  {voice.state === 'loading' ? <Loader2 size={16} className="animate-spin" /> : voice.state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
+                  {voice.state === 'playing' ? 'إيقاف' : letter.from ? `استمع بصوت ${letter.from}` : 'استمع بصوت مرسلها'}
+                </button>
+              )}
+              {ttsAllowed && (
                 <button onClick={rec.toggle} disabled={rec.state === 'loading'} className="btn-gold !py-2.5">
                   {rec.state === 'loading' ? <Loader2 size={16} className="animate-spin" /> : rec.state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
                   {rec.state === 'playing' ? 'إيقاف' : 'استمع للأبيات'}
@@ -181,6 +197,15 @@ export function LetterView() {
                 </button>
               ))}
             </div>
+            {letter.vo && (
+              <p className="mt-6 text-center text-xs leading-6 text-muted">
+                {voice.state === 'gone'
+                  ? 'انتهت مدة حفظ التسجيل الصوتي أو حذفه صاحبه، وبقيت الكلمات، ويمكنك سماعها بالإلقاء الآلي.'
+                  : voice.state === 'error'
+                    ? 'تعذّر تحميل التسجيل الصوتي الآن.'
+                    : `التسجيل مشفّر لا يسمعه إلا من معه هذا الرابط، ويُحذف تلقائياً في ${arabicDay(letter.vo.exp)}.`}
+              </p>
+            )}
             <p className="mt-8 text-center text-xs text-muted">
               كُتبت هذه الرسالة في{' '}
               <a href="/" className="text-gold/80 hover:text-gold">
@@ -287,4 +312,54 @@ export function WaxSeal({ className = '', letter = 'ق' }: { className?: string;
       </text>
     </svg>
   )
+}
+
+/** The sender's own recording, fetched and decrypted in this browser; each verse lights as it is heard. */
+function useSenderVoice(vo: Letter['vo']) {
+  const [state, setState] = useState<'none' | 'loading' | 'ready' | 'playing' | 'gone' | 'error'>(vo ? 'loading' : 'none')
+  const [verse, setVerse] = useState<number | null>(null)
+  const audio = useRef<HTMLAudioElement | null>(null)
+
+  useEffect(() => {
+    if (!vo) return
+    let url = ''
+    let live = true
+    fetchVoice(vo.id, vo.key, vo.type)
+      .then((blob) => {
+        if (!live) return
+        if (!blob) return setState('gone')
+        url = URL.createObjectURL(blob)
+        const el = new Audio(url)
+        el.ontimeupdate = () => {
+          let i = 0
+          while (i + 1 < vo.marks.length && el.currentTime >= vo.marks[i + 1]) i++
+          setVerse(i)
+        }
+        el.onended = () => {
+          setVerse(null)
+          setState('ready')
+        }
+        audio.current = el
+        setState('ready')
+      })
+      .catch(() => live && setState('error'))
+    return () => {
+      live = false
+      audio.current?.pause()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [vo])
+
+  const toggle = () => {
+    const el = audio.current
+    if (!el) return
+    if (el.paused) {
+      void el.play()
+      setState('playing')
+    } else {
+      el.pause()
+      setState('ready')
+    }
+  }
+  return { state, verse: state === 'playing' || verse !== null ? verse : null, toggle }
 }

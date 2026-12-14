@@ -117,3 +117,23 @@ def test_religious_figures_are_recognised():
     assert not rel({"title": "Christopher Columbus Before the Council of Salamanca"})
     assert not rel({"title": "Prayer in the Mosque"})
     assert not rel({"title": "The Starry Night", "reading": {"scene_en": "A village church under a swirling sky."}})
+
+
+def test_voices_expire_and_need_their_token(tmp_path, monkeypatch):
+    import time
+
+    from app import voices
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    saved = voices.save(b"\x00encrypted", "1.2.3.4")
+    assert voices.path_for(saved["id"])[0].read_bytes() == b"\x00encrypted"
+    assert not voices.delete(saved["id"], "wrong-token")
+    assert voices.delete(saved["id"], saved["delete_token"])
+    assert voices.path_for(saved["id"]) is None
+
+    old = voices.save(b"x", "1.2.3.4")
+    monkeypatch.setattr(time, "time", lambda: old["expires"] + 1)
+    assert voices.sweep() == 1
+    assert voices.path_for(old["id"]) is None
+    assert voices.path_for("../../etc/passwd") is None

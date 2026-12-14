@@ -21,6 +21,8 @@ export interface Letter {
   seal?: string // the letter pressed into the wax
   recite?: boolean // false: the recipient reads, without the recitation
   voice?: boolean // the sender's own voice comes as a file beside the link
+  // or inside the letter: encrypted on our server for a while; the key is only here, in the fragment
+  vo?: { id: string; key: string; type: string; exp: number; marks: number[] }
 }
 
 const PREFIX = '#letter='
@@ -77,8 +79,9 @@ export async function readLetter(hash = location.hash): Promise<Letter | null> {
       fx: (Array.isArray(l.fx) ? l.fx : []).filter((k): k is Ambience => k === 'rain' || k === 'fire'),
       date: str(l.date, 10),
       seal: sealLetter(l.seal),
-      recite: l.recite !== false && l.voice !== true,
+      recite: l.recite !== false && l.voice !== true && !l.vo,
       voice: l.voice === true,
+      vo: readVoice(l.vo),
     }
   } catch {
     return null
@@ -98,4 +101,17 @@ export function oldStyleDate(iso: string) {
 export function sealLetter(x: unknown, fallback = 'ق') {
   const c = typeof x === 'string' ? [...x.trim()][0] ?? '' : ''
   return /^[\u0621-\u064A\p{Lu}\p{Ll}]$/u.test(c) ? c : fallback
+}
+
+function readVoice(v: unknown): Letter['vo'] {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  const ok =
+    typeof o.id === 'string' && /^[\w-]{22}$/.test(o.id) &&
+    typeof o.key === 'string' && /^[\w-]{43}$/.test(o.key) &&
+    typeof o.type === 'string' && /^audio\/[\w.+-]+(;[\w=.,\s-]+)?$/.test(o.type) &&
+    typeof o.exp === 'number' && Array.isArray(o.marks)
+  if (!ok) return undefined
+  const marks = (o.marks as unknown[]).filter((x): x is number => typeof x === 'number' && x >= 0).slice(0, 60)
+  return { id: o.id as string, key: o.key as string, type: o.type as string, exp: o.exp as number, marks }
 }

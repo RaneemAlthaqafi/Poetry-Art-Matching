@@ -93,7 +93,10 @@ export interface Status {
   vlm_model: string
   embed_model: string
   index: { paintings: number; vlm_readings: number } | null
+  voices?: VoiceSettings
 }
+
+export interface VoiceSettings { enabled: boolean; ttl_days: number; max_mb: number }
 
 export class ApiError extends Error {
   code: string

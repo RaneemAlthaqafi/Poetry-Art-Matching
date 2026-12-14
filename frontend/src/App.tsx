@@ -178,6 +178,7 @@ export default function App() {
             verseIds={verseIds}
             take={mode === 'record' ? voice.take : null}
             speed={rec.speed}
+            voices={status?.voices ?? null}
             onClose={() => setGift(false)}
           />
         )}

@@ -9,9 +9,9 @@ import re
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from .config import get_settings
@@ -44,6 +44,8 @@ def _warm_up():
 @asynccontextmanager
 async def lifespan(_app):
     threading.Thread(target=_warm_up, daemon=True).start()
+    from . import voices
+    voices.start_sweeper()
     yield
 
 
@@ -70,7 +72,9 @@ def status():
         index = None
     lib = get_library()
     return {"library": lib.stats() if lib.available else None, "llm": settings.llm_enabled, "vlm_model": settings.vlm_model, "live_model": settings.rerank_model,
-            "embed_model": settings.embed_model, "index": index}
+            "embed_model": settings.embed_model, "index": index,
+            "voices": {"enabled": settings.voice_letters, "ttl_days": settings.voice_ttl_days,
+                       "max_mb": settings.voice_max_mb}}
 
 
 # -- poems (local library) ----------------------------------------------------------------------
@@ -182,6 +186,40 @@ def painting_image(painting_id: str):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(r.content)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
+# -- voices for letters (encrypted in the browser; see app/voices.py) -----------------------------
+@app.post("/api/voices", status_code=201)
+async def voice_upload(request: Request):
+    from . import voices
+    limit = settings.voice_max_mb * 1024 * 1024
+    if int(request.headers.get("content-length") or 0) > limit:
+        raise HTTPException(413, {"code": "too_large", "message": f"التسجيل أكبر من {settings.voice_max_mb} ميغابايت"})
+    data = await request.body()
+    try:
+        return voices.save(data, request.client.host if request.client else "?")
+    except voices.VoiceError as e:
+        raise HTTPException(e.status, {"code": e.code, "message": e.message})
+
+
+@app.get("/api/voices/{vid}")
+def voice_get(vid: str):
+    from . import voices
+    found = voices.path_for(vid)
+    if not found:
+        raise HTTPException(404, {"code": "gone", "message": "انتهت مدة حفظ التسجيل أو حذفه صاحبه"})
+    path, expires = found
+    return FileResponse(path, media_type="application/octet-stream",
+                        headers={"Cache-Control": "private, max-age=3600", "X-Robots-Tag": "noindex",
+                                 "X-Expires": str(expires)})
+
+
+@app.delete("/api/voices/{vid}", status_code=204)
+def voice_delete(vid: str, x_delete_token: str = Header("")):
+    from . import voices
+    if not voices.delete(vid, x_delete_token):
+        raise HTTPException(404, {"code": "not_found", "message": "التسجيل غير موجود"})
+    return Response(status_code=204)
 
 
 # -- recitation ---------------------------------------------------------------------------------

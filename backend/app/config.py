@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # need them. When on, they fail fast on a quota error and the local result is used.
     use_poem_reading: bool = True   # LLM rewrites the poem as a visual reading (cached, falls back to local)
     poem_reading_timeout: float = 4.0
+    # letters in the sender's own voice: stored encrypted (the key never reaches us), then deleted
+    voice_letters: bool = True
+    voice_ttl_days: int = 30
+    voice_max_mb: int = 8
+    voice_store_mb: int = 2048
+    voice_uploads_per_hour: int = 20
     use_vlm_rerank: bool = False    # VLM looks at the top candidates and picks the best fit
 
     # --- poetry library ----------------------------------------------------------------------------

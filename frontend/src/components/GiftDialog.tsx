@@ -1,10 +1,11 @@
-import { Check, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Trash2, Volume2, VolumeX, X, Loader2, Lock } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
-import { api, type Painting, type Poem } from '../api'
+import { api, type Painting, type Poem, type VoiceSettings } from '../api'
 import { letterLink, sealLetter } from '../gift/letter'
 import { WaxSeal } from './LetterView'
+import { arabicDay, deleteVoice, forgetLink, uploadVoice, type StoredVoice } from '../gift/voice'
 import { canMakeVideo, formats, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
 
@@ -17,6 +18,7 @@ export function GiftDialog({
   verseIds,
   take,
   speed,
+  voices,
   onClose,
 }: {
   poem: Poem
@@ -24,6 +26,7 @@ export function GiftDialog({
   verseIds: number[]
   take: Take
   speed: number
+  voices: VoiceSettings | null
   onClose: () => void
 }) {
   const [to, setTo] = useState('')
@@ -175,7 +178,7 @@ export function GiftDialog({
         </div>
 
         {kind === 'letter' ? (
-          <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} take={withPoem && useVoice ? take : null} recite={withPoem && sound === 'tts'} />
+          <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} take={withPoem && useVoice ? take : null} recite={withPoem && sound === 'tts'} voices={voices} />
         ) : (
           <VideoPanel
             key={content + sound}
@@ -206,6 +209,7 @@ function LetterPanel({
   fx,
   take,
   recite,
+  voices,
 }: {
   poem: Poem
   painting: Painting | null
@@ -216,8 +220,42 @@ function LetterPanel({
   fx: Ambience[]
   take: Take
   recite: boolean
+  voices: VoiceSettings | null
 }) {
   const [link, setLink] = useState<string | null>(null)
+  // your voice: inside the letter (encrypted, kept for a while) or as a file sent beside the link
+  const canStore = !!voices?.enabled
+  const [carry, setCarry] = useState<'inside' | 'file'>(canStore ? 'inside' : 'file')
+  const [consent, setConsent] = useState(false)
+  const [stored, setStored] = useState<StoredVoice | null>(null)
+  const [storing, setStoring] = useState(false)
+  const [storeError, setStoreError] = useState<string | null>(null)
+  const [forgetCopied, setForgetCopied] = useState(false)
+  const inside = !!take && carry === 'inside'
+  // a new take is a new recording: what was stored for the old one no longer belongs to this letter
+  useEffect(() => {
+    setStored(null)
+    setConsent(false)
+  }, [take])
+
+  const store = async () => {
+    if (!take) return
+    setStoring(true)
+    setStoreError(null)
+    try {
+      setStored(await uploadVoice(take.blob))
+    } catch (e) {
+      setStoreError(e instanceof Error ? e.message : 'تعذّر حفظ التسجيل')
+    } finally {
+      setStoring(false)
+    }
+  }
+  const forget = async () => {
+    if (stored && (await deleteVoice(stored.id, stored.deleteToken))) {
+      setStored(null)
+      setConsent(false)
+    }
+  }
   const [copied, setCopied] = useState(false)
   const [sealInput, setSealInput] = useState('')
   const seal = sealLetter(sealInput, sealLetter(from))
@@ -226,6 +264,10 @@ function LetterPanel({
   useEffect(() => {
     let live = true
     setCopied(false)
+    if (inside && !stored) {
+      setLink(null) // nothing to send until the voice is stored
+      return
+    }
     void letterLink({
       v: 1,
       to: to.trim(),
@@ -240,12 +282,13 @@ function LetterPanel({
       date: new Date().toISOString().slice(0, 10),
       seal,
       recite: verses.length ? recite : undefined,
-      voice: take ? true : undefined,
+      voice: take && !inside ? true : undefined,
+      vo: inside && stored && take ? { id: stored.id, key: stored.key, type: stored.type, exp: stored.expires, marks: take.marks.map((m) => Math.round(m * 100) / 100) } : undefined,
     }).then((l) => live && setLink(l))
     return () => {
       live = false
     }
-  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite, !!take])
+  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite, take, inside, stored])
 
   const what = verses.length && painting ? 'قصيدة ولوحة' : verses.length ? 'قصيدة' : 'لوحة'
   const note = `${to.trim() ? `إلى ${to.trim()}: ` : ''}رسالة فيها ${what}، افتحها هنا`
@@ -272,9 +315,9 @@ function LetterPanel({
         رسالة على ورق قديم بختم من شمع: يفتحها من تهديه فيرى{' '}
         {verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
         {verses.length && recite ? ' ويسمع إلقاءها' : ''}
-        {take ? '، ويسمع صوتك في الملف المرفق معها' : ''}
-        {fx.length ? ' مع صوت ' + fx.map((k) => (k === 'rain' ? 'المطر' : 'النار')).join(' و') : ''}. كل ما فيها محفوظ داخل الرابط نفسه، فلا تمر
-        بخوادمنا ولا تنتهي صلاحيتها.
+        {take ? (inside ? '، ويسمع صوتك والأبيات تتلوّن معه' : '، ويسمع صوتك في الملف المرفق معها') : ''}
+        {fx.length ? ' مع صوت ' + fx.map((k) => (k === 'rain' ? 'المطر' : 'النار')).join(' و') : ''}. نصّها محفوظ داخل الرابط نفسه، فلا يمر
+        بخوادمنا ولا تنتهي صلاحيته.
       </p>
       <div className="mt-4 flex items-center gap-3">
         <WaxSeal letter={seal} className="size-12 shrink-0" />
@@ -293,22 +336,74 @@ function LetterPanel({
       </div>
       {take && (
         <div className="mt-4 rounded-xl border border-gold/30 bg-gold/5 p-3">
-          <p className="text-xs leading-6 text-paper-dim">
-            صوتك لا يُرفع إلى أي مكان، فهو يُرسل ملفاً مع الرابط.{' '}
-            {canShareVoice ? 'شارك الاثنين معاً بضغطة واحدة:' : 'احفظ ملف صوتك وأرفقه مع الرابط في رسالتك:'}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {canShareVoice && (
-              <button onClick={shareWithVoice} disabled={!link} className="btn-gold !py-2 text-sm">
-                <Share2 size={14} /> شارك الرسالة مع صوتك
+          {canStore && (
+            <div className="mb-3 flex flex-wrap gap-2 text-xs">
+              <button onClick={() => setCarry('inside')} aria-pressed={carry === 'inside'} className={`chip transition ${carry === 'inside' ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                صوتك داخل الرسالة
               </button>
-            )}
-            {voiceUrl && voiceFile && (
-              <a href={voiceUrl} download={voiceFile.name} className={canShareVoice ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
-                <Download size={14} /> حفظ صوتك
-              </a>
-            )}
-          </div>
+              <button onClick={() => setCarry('file')} aria-pressed={carry === 'file'} className={`chip transition ${carry === 'file' ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                ملف مرفق مع الرابط
+              </button>
+            </div>
+          )}
+          {inside ? (
+            stored ? (
+              <div className="space-y-2 text-xs leading-6 text-paper-dim">
+                <p>
+                  <Check size={13} className="inline text-gold" /> صوتك في الرسالة، محفوظ مشفّراً حتى {arabicDay(stored.expires)} ثم يُحذف تلقائياً.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(forgetLink(stored))
+                      setForgetCopied(true)
+                    }}
+                    className="btn-ghost !py-1.5 text-xs"
+                  >
+                    {forgetCopied ? <Check size={13} className="text-gold" /> : <Copy size={13} />} انسخ رابط الحذف واحتفظ به
+                  </button>
+                  <button onClick={forget} className="btn-ghost !py-1.5 text-xs text-rose">
+                    <Trash2 size={13} /> احذف التسجيل الآن
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs leading-6 text-paper-dim">
+                <p>
+                  ليسمع من تهديه صوتك داخل الرسالة، يُحفظ تسجيلك على خادم الموقع <b className="text-paper">{voices?.ttl_days} يوماً</b> ثم يُحذف تلقائياً.
+                  يُشفَّر على جهازك قبل أن يُرسل، ومفتاحه داخل رابط الرسالة وحده، فلا يسمعه أحد غير من معه الرابط، ولا نحن. لا يُستعمل لأي غرض
+                  آخر، ويمكنك حذفه متى شئت.
+                </p>
+                <label className="mt-2 flex cursor-pointer items-start gap-2 text-paper">
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[#d6b26e]" />
+                  أوافق على حفظ تسجيلي مشفّراً {voices?.ttl_days} يوماً ثم حذفه
+                </label>
+                <button onClick={store} disabled={!consent || storing} className="btn-gold mt-2 !py-2 text-sm">
+                  {storing ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} جهّز الرسالة بصوتي
+                </button>
+                {storeError && <p className="mt-2 text-rose">{storeError}</p>}
+              </div>
+            )
+          ) : (
+            <>
+              <p className="text-xs leading-6 text-paper-dim">
+                صوتك لا يُرفع إلى أي مكان، فهو يُرسل ملفاً مع الرابط.{' '}
+                {canShareVoice ? 'شارك الاثنين معاً بضغطة واحدة:' : 'احفظ ملف صوتك وأرفقه مع الرابط في رسالتك:'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {canShareVoice && (
+                  <button onClick={shareWithVoice} disabled={!link} className="btn-gold !py-2 text-sm">
+                    <Share2 size={14} /> شارك الرسالة مع صوتك
+                  </button>
+                )}
+                {voiceUrl && voiceFile && (
+                  <a href={voiceUrl} download={voiceFile.name} className={canShareVoice ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
+                    <Download size={14} /> حفظ صوتك
+                  </a>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
