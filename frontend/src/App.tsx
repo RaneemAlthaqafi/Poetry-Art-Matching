@@ -23,15 +23,15 @@ export default function App() {
   const [pickerOpen, setPickerOpen] = useState(true)
   const rec = useRecitation(poem?.verses ?? null)
   // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
-  const [mode, setMode] = useState<'listen' | 'record'>('listen')
+  const [mode, setMode] = useState<'listen' | 'record' | 'original'>('listen')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   useEffect(() => setSelected(new Set(poem?.verses.map((_, i) => i) ?? [])), [poem])
   const verseIds = useMemo(() => [...selected].sort((a, b) => a - b), [selected])
   const voice = useVoiceRecorder(verseIds)
   const player = choosePlayer(mode, rec, voice, verseIds[0] ?? 0)
-  const changeMode = (m: 'listen' | 'record') => {
-    if (m === 'record') rec.stop()
-    else voice.reset()
+  const changeMode = (m: 'listen' | 'record' | 'original') => {
+    if (m !== 'listen') rec.stop()
+    if (m !== 'record') voice.reset()
     setMode(m)
   }
 
@@ -41,6 +41,7 @@ export default function App() {
 
   const pick = (p: Poem) => {
     setPoem(p)
+    if (mode === 'original' && !p.recordings?.length) setMode('listen')
     setPickerOpen(false)
     setResult(null)
     setPainting(null)

@@ -12,6 +12,15 @@ export interface Poem {
   layout: 'hemistichs' | 'lines' | 'stanzas'
   verses: Verse[]
   attribution?: { text: string; url: string } | null
+  recordings?: Recording[]
+}
+
+/** A real recording: the poet reading the poem, or a singer performing it (YouTube embed). */
+export interface Recording {
+  kind: 'poet' | 'sung'
+  performer: string
+  video: string
+  start?: number
 }
 
 export interface PoemSummary {

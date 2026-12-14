@@ -14,7 +14,7 @@ export type Player = {
 }
 
 export function choosePlayer(
-  mode: 'listen' | 'record',
+  mode: 'listen' | 'record' | 'original',
   rec: ReturnType<typeof useRecitation>,
   voice: ReturnType<typeof useVoiceRecorder>,
   firstSelected: number,

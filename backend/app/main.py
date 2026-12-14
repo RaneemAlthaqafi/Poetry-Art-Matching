@@ -18,6 +18,7 @@ from .config import get_settings
 from .poetry.arabic import clean
 from .poetry.library import get_library
 from .poetry.reverence import MESSAGE as REVERENCE_MESSAGE, mentions_prophet
+from .poetry.recordings import attach as with_recordings
 from .poetry.samples import SAMPLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -103,7 +104,7 @@ def random_poem(era_id: int | None = None, meter: str | None = None):
     poem = _lib().random_poem(era_id, meter)
     if poem is None:
         raise HTTPException(404, {"code": "not_found", "message": "لا توجد قصيدة بهذه الشروط"})
-    return poem
+    return with_recordings(poem)
 
 
 @app.get("/api/poems/{poem_id}")
@@ -111,7 +112,7 @@ def poem(poem_id: int):
     p = _lib().poem(poem_id)
     if p is None:
         raise HTTPException(404, {"code": "not_found", "message": "القصيدة غير موجودة"})
-    return p
+    return with_recordings(p)
 
 
 # -- matching -----------------------------------------------------------------------------------

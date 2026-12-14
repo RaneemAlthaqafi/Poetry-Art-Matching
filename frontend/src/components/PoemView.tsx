@@ -1,10 +1,11 @@
-import { Check, Download, ExternalLink, Gauge, Loader2, Mic, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
-import type { Poem } from '../api'
+import { Check, Download, ExternalLink, Gauge, Loader2, Mic, Music, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
+import { useState } from 'react'
+import type { Poem, Recording } from '../api'
 import type { useRecitation } from '../useRecitation'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
 
 type Rec = ReturnType<typeof useRecitation>
-type Mode = 'listen' | 'record'
+type Mode = 'listen' | 'record' | 'original'
 
 export function PoemView({
   poem,
@@ -25,6 +26,14 @@ export function PoemView({
 }) {
   const twoCol = poem.layout === 'hemistichs'
   const count = selected.size
+
+  const recordings = poem.recordings ?? []
+  const originalLabel = recordings.some((r) => r.kind === 'poet') ? 'بصوت الشاعر' : 'مغنّاة'
+  const tabs = [
+    ['listen', 'استمع للإلقاء', Volume2],
+    ['record', 'ألقِها بصوتك', Mic],
+    ...(recordings.length ? [['original', originalLabel, Music] as const] : []),
+  ] as const
 
   const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
   const toggleVerse = (i: number) => {
@@ -54,12 +63,7 @@ export function PoemView({
       </header>
 
       <div className="flex gap-1 border-b border-line/60 bg-ink/40 px-6 pt-3">
-        {(
-          [
-            ['listen', 'استمع للإلقاء', Volume2],
-            ['record', 'ألقِها بصوتك', Mic],
-          ] as const
-        ).map(([m, label, Icon]) => (
+        {tabs.map(([m, label, Icon]) => (
           <button
             key={m}
             onClick={() => setMode(m)}
@@ -72,7 +76,13 @@ export function PoemView({
         ))}
       </div>
 
-      {mode === 'listen' ? <RecitationBar rec={rec} /> : <RecordBar voice={voice} count={count} total={poem.verses.length} />}
+      {mode === 'original' && recordings.length ? (
+        <OriginalBar key={poem.id} recordings={recordings} />
+      ) : mode === 'record' ? (
+        <RecordBar voice={voice} count={count} total={poem.verses.length} />
+      ) : (
+        <RecitationBar rec={rec} />
+      )}
 
       <div className="scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5">
         {poem.verses.map((v, vi) => (
@@ -114,6 +124,75 @@ export function PoemView({
         </footer>
       )}
     </article>
+  )
+}
+
+/** The poem in a real voice. Only a thumbnail until the reader presses play, so YouTube's player
+ *  (and its cookies) never load for anyone who does not ask for it. */
+function OriginalBar({ recordings }: { recordings: Recording[] }) {
+  const [i, setI] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const r = recordings[Math.min(i, recordings.length - 1)]
+  const who = (x: Recording) => (x.kind === 'poet' ? `بصوت ${x.performer}` : `غناء ${x.performer}`)
+  const src = `https://www.youtube-nocookie.com/embed/${r.video}?autoplay=1&rel=0&start=${r.start ?? 0}`
+  return (
+    <div className="border-b border-line/60 px-6 py-3">
+      {recordings.length > 1 && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {recordings.map((x, k) => (
+            <button
+              key={x.video}
+              onClick={() => {
+                setI(k)
+                setPlaying(false)
+              }}
+              className={`chip transition ${k === i ? '!border-gold text-gold' : 'hover:text-paper'}`}
+            >
+              {who(x)}
+            </button>
+          ))}
+        </div>
+      )}
+      {playing ? (
+        <div className="aspect-video overflow-hidden rounded-lg bg-ink">
+          <iframe
+            src={src}
+            title={who(r)}
+            className="size-full"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setPlaying(true)}
+            className="group relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-ink"
+            aria-label={`شغّل ${who(r)}`}
+          >
+            <img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" className="size-full object-cover opacity-70 transition group-hover:opacity-90" />
+            <span className="absolute inset-0 grid place-items-center">
+              <span className="grid size-8 place-items-center rounded-full bg-gold text-ink">
+                <Play size={14} className="translate-x-px" />
+              </span>
+            </span>
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm text-paper">{who(r)}</div>
+            <div className="mt-0.5 text-xs text-muted">{r.kind === 'poet' ? 'تسجيل حقيقي للشاعر يلقي قصيدته' : 'القصيدة كما غُنّيت'}</div>
+          </div>
+          <a
+            href={`https://www.youtube.com/watch?v=${r.video}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1 text-xs text-gold/80 hover:text-gold"
+          >
+            يوتيوب <ExternalLink size={12} />
+          </a>
+        </div>
+      )}
+    </div>
   )
 }
 
