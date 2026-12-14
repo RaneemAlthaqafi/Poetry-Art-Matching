@@ -4,8 +4,8 @@
     python -m app.poetry.build_library --keep     # keep the downloaded parquet files
 
 Ashaar (https://huggingface.co/datasets/arbml/ashaar) gathers ~254k poems with poet, era, meter and theme.
-Only public-domain poetry is kept: every classical era, plus modern poets whose biography shows they
-died before COPYRIGHT_YEAR. Files are read in small batches, so memory stays low.
+Every poet is kept by default. With --public-domain only public-domain poetry is kept: every classical
+era, plus modern poets known to have died before COPYRIGHT_YEAR. Files are read in small batches, so memory stays low.
 """
 from __future__ import annotations
 
@@ -40,9 +40,11 @@ ERAS = [  # display order, oldest first; dataset names -> our name
     ("عصر بين الدولتين", ["عصر بين الدولتين"]),
     ("العصر العثماني", ["العصر العثماني"]),
     ("العصر الحديث", ["العصر الحديث"]),
+    ("عصر غير محدد", []),
 ]
 ERA_OF = {src: name for name, srcs in ERAS for src in srcs}
 MODERN = "العصر الحديث"
+UNKNOWN_ERA = "عصر غير محدد"
 
 SOURCES = {
     "www.aldiwan.net": "الديوان",
@@ -138,7 +140,7 @@ def _verses(hemistichs: list[str], free: bool) -> tuple[str, list[list[str]]]:
     return "hemistichs", [lines[i:i + 2] for i in range(0, len(lines), 2)]
 
 
-def build(files: list[str], out: Path) -> dict:
+def build(files: list[str], out: Path, public_domain_only: bool = False) -> dict:
     t0 = time.time()
     # pass 1: each poet's era (majority vote over the rows that state one) and biography
     poet_eras: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
@@ -154,11 +156,11 @@ def build(files: list[str], out: Path) -> dict:
 
     def era_of(name: str) -> str | None:
         c = poet_eras.get(name)
-        return c.most_common(1)[0][0] if c else None
+        return c.most_common(1)[0][0] if c else UNKNOWN_ERA
 
     def public_domain(name: str) -> bool:
         era = era_of(name)
-        if era is None:
+        if era == UNKNOWN_ERA:
             return False
         if era != MODERN:
             return True
@@ -180,7 +182,7 @@ def build(files: list[str], out: Path) -> dict:
         stats["rows"] += 1
         shown = re.sub(r"\s+", " ", clean(r["poet name"] or "")).strip()
         name = normalize(shown)
-        if not name or not public_domain(name):
+        if not name or (public_domain_only and not public_domain(name)):
             stats["skipped_rights"] += 1
             continue
         free = (r["poem meter"] or "") in FREE_FORMS
@@ -247,11 +249,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--keep", action="store_true", help="keep the downloaded dataset files")
     ap.add_argument("--src", help="folder that already holds the parquet files")
+    ap.add_argument("--public-domain", action="store_true",
+                    help="keep only public-domain poetry: classical eras, and modern poets who died before 1975")
     args = ap.parse_args()
     s = get_settings()
     src = Path(args.src) if args.src else s.data_dir / "sources" / "ashaar"
     files = sorted(glob.glob(str(src / "data" / "*.parquet"))) or _download(src)
-    stats = build(files, s.library_path)
+    stats = build(files, s.library_path, public_domain_only=args.public_domain)
     print(json.dumps(stats, ensure_ascii=False))
     print(f"library: {s.library_path} ({s.library_path.stat().st_size / 1e6:.0f} MB)")
     if not args.keep:

@@ -47,7 +47,8 @@ def test_library_build_and_search(tmp_path):
     ]
     pq.write_table(pa.Table.from_pylist(rows), tmp_path / "a.parquet")
     out = tmp_path / "lib.db"
-    stats = build([str(tmp_path / "a.parquet")], out)
+    assert build([str(tmp_path / "a.parquet")], out)["poems"] == 2                 # every poet by default
+    stats = build([str(tmp_path / "a.parquet")], out, public_domain_only=True)
     assert stats["poems"] == 1 and stats["duplicates"] == 1 and stats["skipped_rights"] == 1
     lib = Library(out)
     hit = lib.search("والليل والبيداء", "verses")["poems"]

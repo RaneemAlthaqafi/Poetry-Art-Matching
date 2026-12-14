@@ -151,8 +151,7 @@ export default function App() {
         القصائد من مجموعة{' '}
         <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
           أشعار
-        </a>{' '}
-        (للشعراء الذين مضى على وفاتهم أكثر من خمسين عاماً)
+        </a>
         · اللوحات من{' '}
         <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
           ويكيميديا كومنز
