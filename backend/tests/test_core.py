@@ -1,0 +1,139 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.llm import _extract_json  # noqa: E402
+from app.matching.prompts import reading_to_text  # noqa: E402
+from app.poetry.arabic import normalize  # noqa: E402
+from app.poetry.build_library import _death_year, _verses, build, pack, unpack  # noqa: E402
+from app.poetry.library import Library  # noqa: E402
+from app.poetry.reverence import mentions_prophet  # noqa: E402
+from app.tts.recitation import diacritic_ratio  # noqa: E402
+
+
+def test_normalize_folds_diacritics_and_letter_forms():
+    assert normalize("أَضحى التَنائي بَديلاً") == normalize("اضحي التنائي بديلا") == "اضحي التناءي بديلا"
+
+
+def test_verses_pair_hemistichs_and_keep_free_lines():
+    assert _verses(["صدر", "عجز", "صدر ثان", "عجز ثان"], False) == ("hemistichs", [["صدر", "عجز"], ["صدر ثان", "عجز ثان"]])
+    assert _verses(["سطر", " ", "سطر آخر"], True) == ("lines", [["سطر"], ["سطر آخر"]])
+    assert unpack(pack([["أ", "ب"]])) == [["أ", "ب"]]
+
+
+def test_death_year_only_when_certain():
+    assert _death_year("رفعت الصليبي", "رفعت الصليبي 1335 - 1372 هـ / 1916 - 1952 م ولد في السلط") == 1952
+    assert _death_year("أحمد شوقي", "أشهر شعراء العصر الأخير") == 1932           # from the curated list
+    late = "ولد بدمياط سنة 1908م، " + "وعمل في القاهرة " * 10 + "ثم انضم لجماعة أبولو (1932- 1934)"
+    assert _death_year("حسن كامل الصيرفي", late) is None                         # a span that dates something else
+    assert _death_year("فاروق جويدة", "فاروق جويدة (10 فبراير 1946 - ) شاعر مصري") is None
+    assert _death_year("س", "شاعر معاصر (1900 - 1950)") is None
+
+
+def test_library_build_and_search(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    rows = [
+        {"poem title": "الخيل والليل", "poem meter": "بحر البسيط", "poem theme": "قصيدة فخر",
+         "poem verses": ["الخَيلُ وَاللَيلُ وَالبَيداءُ تَعرِفُني", "وَالسَيفُ وَالرُمحُ وَالقِرطاسُ وَالقَلَمُ"] * 2,
+         "poem url": "https://www.aldiwan.net/poem1.html", "poet name": "المتنبي", "poet description": None,
+         "poet era": "العصر العباسي"},
+        {"poem title": None, "poem meter": "الطويل", "poem theme": None,                     # same poem, other site
+         "poem verses": ["الخيل والليل والبيداء تعرفني", "والسيف والرمح والقرطاس والقلم"] * 2,
+         "poem url": "https://poetry.dctabudhabi.ae/#/poem/1", "poet name": "المتنبي", "poet description": None,
+         "poet era": None},
+        {"poem title": "حديث", "poem meter": "الكامل", "poem theme": None, "poem verses": ["شطر حديث جدا هنا", "وعجز حديث آخر"],
+         "poem url": "", "poet name": "شاعر حي", "poet description": "شاعر معاصر", "poet era": "العصر الحديث"},
+    ]
+    pq.write_table(pa.Table.from_pylist(rows), tmp_path / "a.parquet")
+    out = tmp_path / "lib.db"
+    assert build([str(tmp_path / "a.parquet")], out)["poems"] == 2                 # every poet by default
+    stats = build([str(tmp_path / "a.parquet")], out, public_domain_only=True)
+    assert stats["poems"] == 1 and stats["duplicates"] == 1 and stats["skipped_rights"] == 1
+    lib = Library(out)
+    hit = lib.search("والليل والبيداء", "verses")["poems"]
+    assert [p["poet"] for p in hit] == ["المتنبي"] and "البيداء" in normalize(hit[0]["excerpt"])
+    poem = lib.poem(hit[0]["id"])
+    assert poem["meter"] == "البسيط" and poem["era"] == "العصر العباسي" and len(poem["verses"]) == 2
+    assert poem["attribution"]["text"] == "الديوان"
+    assert lib.search("المتنبي")["poets"][0]["name"] == "المتنبي"
+    assert lib.random_poem()["id"] == poem["id"] or lib.random_poem() is not None
+
+
+def test_extract_json_from_fenced_answer():
+    assert _extract_json('سأجيب:\n```json\n{"best": 2, "ranking": [2, 1]}\n```') == {"best": 2, "ranking": [2, 1]}
+
+
+def test_extract_json_ignores_thought_block():
+    assert _extract_json('<thought>{"draft": 1} hmm</thought>\n```json\n{"best": 3}\n```') == {"best": 3}
+
+
+def test_reading_to_text_skips_empty_fields():
+    t = reading_to_text({"scene_ar": "", "scene_en": "A night sea", "mood": ["حزين"], "time": ""})
+    assert t == "الجو: حزين\nScene: A night sea"
+
+
+def test_diacritic_ratio():
+    assert diacritic_ratio("وَلَيلٍ كَمَوجِ البَحرِ") > 0.45
+    assert diacritic_ratio("وليل كموج البحر") == 0
+
+
+def test_segment_finds_pauses():
+    import numpy as np
+    from app.tts.timing import SAMPLE_RATE, segment
+    rng = np.random.default_rng(0)
+    speech = lambda s: rng.uniform(-0.5, 0.5, int(s * SAMPLE_RATE)).astype(np.float32)
+    quiet = lambda s: np.zeros(int(s * SAMPLE_RATE), dtype=np.float32)
+    audio = np.concatenate([quiet(0.3), speech(2), quiet(0.4), speech(1.5), quiet(0.2), speech(0.1),
+                            quiet(0.9), speech(2.5), quiet(0.3)])
+    # a short breath (0.2 s) inside the second piece must not be taken as a boundary
+    spans = segment(audio, ["صدر البيت الأول", "عجز البيت الأول", "صدر البيت الثاني"])
+    assert [round(a, 1) for a, _ in spans] == [0.3, 2.7, 5.4]
+
+
+def test_poetry_phones_keep_vowels():
+    from app.tts.tiny_voca_ar import arabic_frontend as af
+    show = lambda t: af.show(af.phonemize(t, [p for p, _ in af.split_phrases(t)], poetry=True))
+    assert show("سُدولَهُ").replace("ˈ", "") == "suduːlahuː"        # implied long vowel; rhyme vowel said long
+    assert "anwaː" in show("أَنواعِ").replace("ˈ", "")                               # و before alif stays a consonant
+    assert show("أَرخى سُدولَهُ ، عَلَيَّ").split("،")[0].strip().endswith("hu")  # inside the verse: as written
+
+
+def test_prophet_mentions_withhold_the_painting():
+    for t in ["وَفَمُ الزَمانِ تَبَسُّمٌ وَثَناءُ ... بِمُحَمَّدٍ", "يا رَسولَ اللَهِ", "صَلّى عَلَيكَ اللَهُ يا خَيرَ الأَنامِ",
+              "وللنبيِّ محبةٌ في القلبِ", "فالمصطفى خير الورى", "قصيدة ﷺ"]:
+        assert mentions_prophet(t), t
+    assert mentions_prophet("أمن تذكر جيران بذي سلم", title="البردة")
+    for t in ["وَلَيلٍ كَمَوجِ البَحرِ أَرخى سُدولَهُ", "عمر المختار أسد الصحراء", "فتى نبيه ذكي", "محمديات"]:
+        assert not mentions_prophet(t), t
+
+
+def test_religious_figures_are_recognised():
+    from app.matching.engine import depicts_religious_figures as rel
+    assert rel({"title": "The Carrying of the Cross"})
+    assert rel({"title": "Joseph with Jacob in Egypt"})
+    assert rel({"title": "Landscape", "reading": {"scene_en": "The Virgin Mary holds the Christ Child."}})
+    assert not rel({"title": "Christopher Columbus Before the Council of Salamanca"})
+    assert not rel({"title": "Prayer in the Mosque"})
+    assert not rel({"title": "The Starry Night", "reading": {"scene_en": "A village church under a swirling sky."}})
+
+
+def test_voices_expire_and_need_their_token(tmp_path, monkeypatch):
+    import time
+
+    from app import voices
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    saved = voices.save(b"\x00encrypted", "1.2.3.4")
+    assert voices.path_for(saved["id"])[0].read_bytes() == b"\x00encrypted"
+    assert not voices.delete(saved["id"], "wrong-token")
+    assert voices.delete(saved["id"], saved["delete_token"])
+    assert voices.path_for(saved["id"]) is None
+
+    old = voices.save(b"x", "1.2.3.4")
+    monkeypatch.setattr(time, "time", lambda: old["expires"] + 1)
+    assert voices.sweep() == 1
+    assert voices.path_for(old["id"]) is None
+    assert voices.path_for("../../etc/passwd") is None

@@ -1,0 +1,89 @@
+"""Central settings, read from environment variables or backend/.env."""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+
+    # --- storage -------------------------------------------------------------------------------
+    data_dir: Path = BACKEND_DIR / "data"
+
+    # --- LLM / VLM (any OpenAI-compatible endpoint) -----------------------------------------------
+    # Default: Gemma 4 31B on Google AI Studio's free tier (key: https://aistudio.google.com/apikey).
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_api_key: str = ""
+    # Offline, once per painting (quality first): describes each painting.
+    vlm_model: str = "gemma-4-31b-it"
+    # Online, per visitor (speed first, ~5 s): poem -> imagined painting, and the visual rerank.
+    text_llm_model: str = "gemini-3.5-flash-lite"
+    rerank_model: str = "gemini-3.5-flash-lite"
+    llm_timeout: float = 90.0
+    llm_rpm: int = 0                 # requests/minute cap (0 = none); set it to stay inside free tiers
+    llm_inline_images: bool = True   # send images as base64 (works with every endpoint)
+    llm_min_tokens: int = 4000       # output budget floor: Gemma 4 writes a <thought> block first
+
+    # --- embeddings ------------------------------------------------------------------------------
+    embed_model: str = "Qwen/Qwen3-Embedding-0.6B"
+
+    # --- matching --------------------------------------------------------------------------------
+    retrieve_k: int = 24          # candidates from vector search
+    rerank_k: int = 6             # candidates shown to the VLM for the final choice
+    # weights of the painting's three views (reading, Arabic verses, motifs) against the poem
+    view_weights: list[float] = [0.7, 0.3, 0.0]
+    reading_weight: float = 0.5
+    hub_weight: float = 0.5          # CSLS correction strength (scripts/hubness.py)
+    recent_penalty: float = 0.03     # for paintings this visitor saw lately
+    hide_religious_art: bool = True   # scenes of prophets, Christ, saints: see engine.py
+    # Live LLM steps. Off by default: free quotas run out under load, and the local match does not
+    # need them. When on, they fail fast on a quota error and the local result is used.
+    use_poem_reading: bool = True   # LLM rewrites the poem as a visual reading (cached, falls back to local)
+    poem_reading_timeout: float = 4.0
+    # letters in the sender's own voice: stored encrypted (the key never reaches us), then deleted
+    voice_letters: bool = True
+    voice_ttl_days: int = 30
+    voice_max_mb: int = 8
+    voice_store_mb: int = 2048
+    voice_uploads_per_hour: int = 20
+    use_vlm_rerank: bool = False    # VLM looks at the top candidates and picks the best fit
+
+    # --- poetry library ----------------------------------------------------------------------------
+    # Built once by `python -m app.poetry.build_library` from the Ashaar dataset (local, no quotas).
+    library_file: str = "library.db"
+    http_user_agent: str = "PoetryArtMatching/2.0 (+https://github.com/RaneemAlthaqafi/Poetry-Art-Matching)"
+
+    # --- TTS -------------------------------------------------------------------------------------
+    tts_repo: str = "oddadmix/tiny-voca-arabic"
+    tts_speed: float = 0.92        # a little slower than conversation suits recitation
+    tts_pitch_range: float = 1.15  # a little more melodic
+    tts_threads: int = 2
+
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @property
+    def llm_enabled(self) -> bool:
+        return bool(self.llm_api_key)
+
+    @property
+    def library_path(self) -> Path:
+        return self.data_dir / self.library_file
+
+    @property
+    def index_dir(self) -> Path:
+        return self.data_dir / "index"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.data_dir / "cache"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    s = Settings()
+    for d in (s.data_dir, s.index_dir, s.cache_dir, s.cache_dir / "audio", s.cache_dir / "poems"):
+        d.mkdir(parents=True, exist_ok=True)
+    return s

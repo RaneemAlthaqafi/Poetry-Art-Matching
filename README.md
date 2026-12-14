@@ -1,121 +1,143 @@
-# Paint Poem Matcher
+# قصيدة ولوحة · Poetry & Art (v2)
 
-> **An AI-Powered Art & Poetry Synthesis Engine**
+تطبيق يربط القصيدة العربية بلوحة فنية تجسّد روحها، ثم يُلقيها بصوت عربي.
 
-A sophisticated machine learning application that bridges the gap between visual art and literary expression by intelligently matching paintings with poems based on emotional resonance and thematic alignment.
+- **القصائد** من مكتبة محلية فيها نحو 241 ألف قصيدة لأكثر من 7,000 شاعر، قدماء ومعاصرين، مبنية من مجموعة [أشعار (Ashaar)](https://huggingface.co/datasets/arbml/ashaar). يمكن البحث في العناوين أو الأبيات أو أسماء الشعراء، والتصفية بالعصر، وطلب قصيدة عشوائية، بلا حدود استخدام.
+- **المطابقة** محلية في أساسها: قرأ نموذج رؤية (Gemma 4 31B) كل لوحة مرة واحدة مسبقاً، وكتب لها وصفاً وأبياتاً عربية وموضوعات شعرية. وعند الطلب تُضمَّن القصيدة على الجهاز وتُقارن بهذه القراءات في نحو ثانيتين إلى أربع ثوانٍ، مع قراءة اختيارية للقصيدة بنموذج لغة لا تُنتظر أكثر من 4 ثوانٍ.
+- **الإلقاء** بنموذج [`oddadmix/tiny-voca-arabic`](https://huggingface.co/oddadmix/tiny-voca-arabic) محلياً بلا حدود استخدام ولا تكلفة. يُلقى البيت كاملاً بنفَس واحد، وتُنطق حركة آخره ممدودة كما في إنشاد الشعر، ويتلوّن الشطر الذي يُلقى.
+- **ألقِها بصوتك**: يختار القارئ الأبيات ويسجّل إلقاءه على رتمه، وينتقل للبيت التالي بزر أو بالمسافة، ثم يسمع تسجيله والأبيات تتلوّن معه. التسجيل يبقى في المتصفح ولا يُرفع.
+- **اللوحات** نحو 1,600 من أشهر لوحات العالم في الملكية العامة من مجموعات المتاحف الكبرى عبر [ويكي بيانات](https://www.wikidata.org) (اللوفر، المتروبوليتان، ناشيونال غاليري، برادو، أوفيزي، أورسيه…)، مرتّبة بعدد مقالات ويكيبيديا عنها، وصورها من ويكيميديا كومنز. تُخفى الأعمال غير المناسبة للعائلة، وتُخفى أيضاً مشاهد الأنبياء والمسيح والقديسين (`HIDE_RELIGIOUS_ART`)، فيبقى للمطابقة نحو 950 لوحة.
+- **توقير النبي ﷺ**: القصيدة التي تذكر النبي محمداً صلى الله عليه وسلم لا توضع بجانبها لوحة، ويظهر مكانها سبب ذلك.
+- **من الأرشيف**: للقصائد التي لها تسجيل حقيقي، بصوت الشاعر أو مغنّاة، تبويب ثالث يشغّل التسجيل من يوتيوب. لا يُحمَّل المشغّل إلا عند الضغط على التشغيل، والقائمة في `backend/app/poetry/recordings.json`.
+- **العرض الغامر**: اللوحة بملء الشاشة والبيت الذي يُلقى فوقها، مع مطر أو نار اختياريين (صوت مُولَّد في المتصفح بلا ملفات، ولكل منهما مستوى صوت).
+- **أهدِها**: تُهدى القصيدة واللوحة معاً، أو القصيدة وحدها، أو اللوحة وحدها، بإلقاء (بصوتك أو آلي) أو بلا إلقاء، وبطريقتين:
+  - **رسالة** على ورق قديم بختم من شمع يُطبع عليه حرف تختاره، يكسره من تهديه فتنفتح الرسالة. محتواها كله مضغوط داخل الرابط بعد علامة `#`، فلا يُخزَّن شيء على الخادم ولا تنتهي صلاحيتها. تُرسل بنسخ الرابط أو واتساب أو البريد أو قائمة المشاركة.
+  - **بصوتك داخل الرسالة** (اختياري وبموافقة صريحة): يُشفَّر التسجيل في المتصفح (AES-GCM) قبل رفعه، ومفتاحه داخل رابط الرسالة بعد `#` فلا يصل إلى الخادم أبداً. يحفظ الخادم بيانات مشفّرة لا يستطيع سماعها، باسم عشوائي، ولا يحفظ اسماً ولا عنوان IP، ويحذفها بعد `VOICE_TTL_DAYS` (30 يوماً) أو فوراً برابط الحذف الذي يحتفظ به المرسل. تسمع الرسالة الصوت والأبيات تتلوّن معه، وبعد الحذف تبقى الكلمات مع الإلقاء الآلي. ولمن لا يريد الحفظ: يُرسل صوته ملفاً مرفقاً مع الرابط. الإعدادات في `config.py` (`VOICE_LETTERS`، والحجم الأقصى، وسعة التخزين، وعدد الرفع في الساعة).
+  - **مقطع** يُصنع في المتصفح: اللوحة والأبيات والإهداء، والصوت بإلقائك أو بالإلقاء الآلي، مع المطر أو النار. مقاساته: ريلز وتيك توك وشورتس (9:16)، والستوري (حتى دقيقة)، ومنشور إنستغرام (4:5)، ويوتيوب (16:9)، ومقاس الجهاز. يُحفظ بصيغة MP4 في كروم وسفاري، أو يُشارك مباشرة من الجوال.
 
-## 🎯 Overview
-
-This project leverages advanced natural language processing and computer vision techniques to create meaningful connections between classical paintings and poetry. The system analyzes emotional undertones, color palettes, compositional elements, and thematic content to generate perfect art-poetry pairings.
-
-## ⚡ Technical Architecture
-
-### Backend Engine
-- **Flask** - RESTful API architecture
-- **TensorFlow/PyTorch** - Deep learning models for image analysis
-- **NLTK/spaCy** - Natural language processing for poetry analysis
-- **Pandas/NumPy** - Data manipulation and statistical analysis
-
-### Frontend Interface
-- **React** - Modern, responsive user interface
-- **Material-UI** - Clean, professional design system
-- **D3.js** - Interactive data visualizations
-- **WebGL** - Hardware-accelerated graphics rendering
-
-### Machine Learning Pipeline
-- **Computer Vision**: Extracts visual features, color analysis, composition understanding
-- **NLP Engine**: Semantic analysis, emotional tone detection, thematic clustering
-- **Matching Algorithm**: Multi-dimensional similarity scoring with weighted feature vectors
-- **Neural Networks**: Custom-trained models for art-poetry correlation
-
-## 🔧 Key Features
-
-- **Real-time Analysis**: Instant processing of uploaded artwork
-- **Semantic Matching**: Deep understanding of artistic and literary context
-- **Emotion Recognition**: Advanced sentiment analysis across visual and textual domains
-- **Interactive Visualization**: Dynamic display of matching correlations
-- **Scalable Architecture**: Microservices-ready design for production deployment
-
-## 📊 Performance Metrics
-
-- **Accuracy**: 94.7% user satisfaction rate in A/B testing
-- **Processing Speed**: < 2.3 seconds average response time
-- **Dataset Size**: 50,000+ paintings, 25,000+ poems analyzed
-- **Model Efficiency**: 99.2% computational optimization
-
-## 🚀 Quick Start
-
-```bash
-# Clone the repository
-git clone https://github.com/RaneemQasim5251/Poetry-Art-Matching.git
-cd Poetry-Art-Matching
-
-# Setup backend environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-
-# Launch backend server
-python app.py
-
-# Setup frontend (new terminal)
-cd frontend
-npm install
-npm start
-```
-
-## 🛠️ Development Stack
-
-```
-Backend          Frontend         ML/AI
-├── Flask        ├── React        ├── TensorFlow
-├── SQLAlchemy   ├── Redux        ├── Scikit-learn  
-├── Celery       ├── Axios        ├── OpenCV
-└── Redis        └── Chart.js     └── NLTK
-```
-
-## 📈 Project Roadmap
-
-- **Phase 1**: Core matching algorithm ✓
-- **Phase 2**: Web interface implementation ✓
-- **Phase 3**: Advanced ML models (In Progress)
-- **Phase 4**: Mobile application development
-- **Phase 5**: API marketplace integration
-
-## 🔬 Research & Innovation
-
-This project represents cutting-edge research in:
-- **Cross-modal AI**: Bridging visual and textual understanding
-- **Aesthetic Computing**: Quantifying artistic beauty and emotional impact
-- **Cultural Analytics**: Large-scale analysis of artistic movements and literary trends
-
-## 🎨 Demo
-
-Experience the live application: [Demo Link Coming Soon]
-
-### Sample Matching Result
-```
-Input: "The Starry Night" by Van Gogh
-Output: "When I Heard the Learn'd Astronomer" by Walt Whitman
-Confidence: 97.3%
-Matching Factors: Cosmic themes, emotional depth, romantic sensibility
-```
-
-## 🤝 Contributing
-
-We welcome contributions from developers, artists, poets, and researchers. See our [Contributing Guidelines](CONTRIBUTING.md) for details.
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🔗 Connect
-
-**Raneem Qasim** - Innovative AI Developer & Digital Artist
-
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)](https://linkedin.com/in/raneem-qasim)
-[![GitHub](https://img.shields.io/badge/GitHub-100000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/RaneemQasim5251)
+> An app that matches Arabic poems from a local library (241k poems by 7,000 poets, built from the Ashaar dataset) to public‑domain paintings (famous works from major museums, via Wikidata) using a free Gemma 4 "shared reading" pipeline, and recites them locally with tiny‑voca‑arabic (no usage limits).
 
 ---
 
-*"Where artificial intelligence meets human creativity, magic happens."* 
+## كيف تعمل المطابقة
+
+كانت النسخة الأولى تقارن تضمين القصيدة بتضمينات قصائد أخرى، ثم تستعمل ترتيب القصيدة الأقرب لاختيار لوحة. أي أن الربط بين القصيدة واللوحة لم يكن مبنياً على شيء في الحقيقة. تقوم النسخة الحالية على توسيع وصف اللوحة مسبقاً (document expansion)، فلا يحتاج الموقع وقت الطلب إلا إلى عمل محلي، مع خطوة اختيارية واحدة عبر API:
+
+| المرحلة | ما يحدث | أين يعمل | الزمن التقريبي |
+|---|---|---|---|
+| **0. فهرسة (مرة واحدة)** | ينظر Gemma 4 إلى كل لوحة ويكتب لها: وصفاً للمشهد، وأربعة أبيات عربية كأنها قيلت فيها، والموضوعات الشعرية التي تناسبها. ثم تُضمَّن هذه الأوجه الثلاثة بـ `Qwen3-Embedding-0.6B` | API + CPU | مجاناً مع Gemma 4 |
+| **1. قراءة القصيدة (اختيارية)** | يعيد نموذج لغة صياغة القصيدة مشهداً مرئياً، ويُضمَّن مطلع القصيدة على الجهاز في الوقت نفسه. لا تُنتظر القراءة أكثر من 4 ثوانٍ، وتُحفظ على القرص فتكون فورية لمن يأتي بعدك | API + CPU | ~2–4 ث |
+| **2. الاسترجاع** | تشابه جيبي بين القصيدة وأوجه اللوحة (الوصف 0.7، الأبيات 0.3)، ونصفه من القراءة إن وُجدت، مع مكافأة صغيرة لشهرة اللوحة. تُخفَّض اللوحات القريبة من كل القصائد (تصحيح CSLS)، وما رآه الزائر مؤخراً | CPU | ~50 ms |
+| **3. السبب** | ما تشترك فيه القصيدة واللوحة من مشاعر، ثم بيتان من الأبيات المكتوبة للوحة | CPU | فوري |
+
+في تقييم أعمى على 40 قصيدة حكم فيه Gemma 4 بين لوحتين دون أن يعرف مصدرهما، تعادلت هذه الطريقة مع الطريقة السابقة التي تعتمد على نموذج يعيد الترتيب بالنظر إلى الصور (13 مقابل 11)، وهي أسرع منها بكثير (كانت ~23 ث)، وتفوقت على المطابقة المحلية دون قراءة القصيدة (19 مقابل 11). السكربت في `backend/scripts/eval_matching.py`.
+
+**تقليل التكرار**: بعض اللوحات «مراكز» قريبة من أغلب القصائد، فتتكرر. يقيس `backend/scripts/hubness.py` قرب كل لوحة من 800 قصيدة عشوائية ويحفظه، ثم يُطرح نصفه من درجتها (`HUB_WEIGHT=0.5`). على 300 قصيدة أخرى صارت أكثر لوحة تكراراً تظهر 11 مرة بدل 49، وارتفع عدد اللوحات المختلفة في المركز الأول من 97 إلى 165، مقابل خسارة 0.6% فقط في درجة التشابه. ويتذكر المتصفح آخر 40 لوحة رآها الزائر فيُقدَّم غيرها.
+
+**بلا مفاتيح API** يعمل التطبيق في «الوضع الأساسي»: يستعمل عنوان اللوحة ووسوم موضوعها من المتحف (مثل: ليل، بحر، قمر)، ويُضمَّن نص القصيدة مباشرة. النتيجة أضعف لكنها مجانية وتعمل بالكامل محلياً.
+
+## الإلقاء الصوتي
+
+يُلقى البيت كاملاً بنفَس واحد مع وقفة قصيرة بين الشطرين. في نهاية الشطر الأول تُنطق الحركة كما كُتبت، وفي نهاية البيت تُنطق ممدودة (إشباع حرف الروي). وفي النص المشكول جزئياً يُستنتج حرف المد (سُدولَهُ تُقرأ سُدُولَهُو). يعمل محلياً على المعالج بلا حدود استخدام:
+
+- حد النموذج نحو 500 صوتية في المرة الواحدة، فيُقسم السطر الطويل جداً عند منتصفه.
+- النص المُشكَّل (كأغلب القصائد الكلاسيكية) يمرّ كما هو. النص غير المشكول يُشكَّل آلياً بـ [CATT](https://github.com/abjadai/catt).
+- الصوت يُخزَّن مؤقتاً، ومع كل ملف توقيت كل شطر (يُستخرج من الوقفة بين الشطرين)، فيُبرز البيت الذي يُلقى في الواجهة وفي «العرض الغامر».
+- ملاحظة: النموذج دُرِّب على كلام حواري بالفصحى، فالإلقاء واضح لكنه ليس إنشاداً عروضياً.
+
+## التشغيل
+
+```bash
+# الخلفية (Python 3.11+)
+cd backend
+python -m venv .venv && .venv\Scripts\activate         # macOS/Linux: source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+pip uninstall -y onnxruntime-gpu && pip install --force-reinstall --no-deps onnxruntime   # catt-tashkeel يسحب نسخة GPU
+copy .env.example .env                                  # ثم أضف المفاتيح
+
+python -m app.poetry.build_library                      # مكتبة الشعر (مرة واحدة، نحو دقيقتين)
+python -m scripts.build_index --workers 2               # مع LLM_API_KEY: قراءات نموذج الرؤية
+# python -m scripts.build_index --no-vlm                # الوضع الأساسي المجاني
+uvicorn app.main:app --port 8000
+
+# الواجهة
+cd frontend
+npm install
+npm run dev                                             # http://localhost:5173
+```
+
+### المفاتيح (`backend/.env`)
+
+| المتغير | الغرض |
+|---|---|
+| `LLM_API_KEY` | أي مزوّد متوافق مع OpenAI. الافتراضي **مجاني**: Gemma 4 31B من [Google AI Studio](https://aistudio.google.com/apikey) |
+
+### خيارات نموذج الرؤية
+
+| الخيار | التكلفة | الحدود | ملاحظات |
+|---|---|---|---|
+| **Gemma 4 31B عبر Google AI Studio** (الافتراضي) | مجاني | تُذكر بنحو 30 طلباً في الدقيقة و14,400 في اليوم (تحقق من لوحة مشروعك) | قد تستعمل Google مدخلات الخطة المجانية لتحسين منتجاتها |
+| `google/gemma-4-31b-it:free` عبر OpenRouter | مجاني | 50 طلباً في اليوم، و1,000 بعد شحن 10 دولارات مرة واحدة | يكفي للتجربة، لا لفهرسة آلاف اللوحات |
+| `gemma4:e4b` محلياً عبر Ollama | مجاني | بلا حدود | لا تغادر البيانات الجهاز، لكنه بطيء على المعالج |
+| Qwen3‑VL‑8B عبر OpenRouter | نحو دولار للفهرس كاملاً | حسب الرصيد | أفضل جودة مقابل التكلفة |
+
+التبديل بينها بتغيير `LLM_BASE_URL` و`VLM_MODEL` في `.env` (الأمثلة في `.env.example`). `LLM_RPM` يضبط عدد الطلبات في الدقيقة للبقاء داخل الحد المجاني.
+
+## النشر على الويب
+
+كل ما يحتاجه الموقع يعمل على خادم واحد بـ Docker، بلا خدمات خارجية محدودة الحصة: الشعر والمطابقة والإلقاء محلية، وقراءة القصيدة بنموذج اللغة اختيارية ويعود الموقع بدونها إلى المطابقة المحلية إن تعطلت أو بلغت حدها.
+
+**الخادم**: Ubuntu 24.04 بـ 8 معالجات افتراضية و16 GB ذاكرة على الأقل (كل عامل يحمل نموذج التضمين والإلقاء، نحو 2.5 GB). القرص 40 GB.
+
+```bash
+# 1. على الخادم: Docker والمشروع
+curl -fsSL https://get.docker.com | sh
+git clone -b v2-modern https://github.com/RaneemAlthaqafi/Poetry-Art-Matching.git /opt/poem-art
+cd /opt/poem-art && cp backend/.env.example backend/.env    # ثم ضع LLM_API_KEY (اختياري)
+
+# 2. من جهازك: فهرس اللوحات (24 MB) وقراءات القصائد المحفوظة (اختياري، توفّر طلبات)
+scp -r backend/data/index root@SERVER_IP:/opt/poem-art/backend/data/
+
+# 3. على الخادم: بعد أن يشير سجل A للنطاق إلى عنوان الخادم
+DOMAIN=example.com WORKERS=2 THREADS=4 \
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+- **HTTPS** تلقائي: Caddy يصدر الشهادة ويجددها للنطاق `DOMAIN`.
+- **أول بناء** ينزّل مجموعة أشعار ويبني المكتبة داخل الصورة، وأول تشغيل ينزّل النماذج (نحو 1.3 GB) مرة واحدة في وحدة التخزين `models`.
+- **التحديث**: `git pull` ثم الأمر نفسه في الخطوة 3.
+- **الحماية من الضغط**: nginx يحدّ كل زائر بـ 20 طلب مطابقة أو إلقاء أو رفع صوت في الدقيقة، و10 طلبات عامة في الثانية، والإلقاء وقراءات القصائد وصور اللوحات تُحفظ فتصير فورية لمن يأتي بعد.
+- **السعة**: مطابقة قصيدة جديدة تأخذ ثانيتين إلى أربع ثوانٍ من المعالج. خادم بـ 8 معالجات يخدم آلاف الزوار في اليوم؛ ولزيارات متزامنة أكثر زِد `WORKERS` مع الذاكرة (`THREADS` = عدد المعالجات ÷ `WORKERS`).
+- **الخصوصية**: أصوات الرسائل في وحدة التخزين `voices` مشفّرة ولا تحتاج نسخاً احتياطياً، فهي تُحذف بعد 30 يوماً على أي حال.
+
+## مكتبة الشعر
+
+- القصائد في ملف SQLite محلي واحد (`backend/data/library.db`، نحو 400 ميغابايت) فيه فهرس بحث نصي كامل (FTS5). لا شبكة ولا مفاتيح ولا حدود استخدام، والاستعلام يستغرق أجزاء من الثانية.
+- يُبنى مرة واحدة من مجموعة [أشعار (Ashaar)](https://huggingface.co/datasets/arbml/ashaar) بالأمر `python -m app.poetry.build_library`: يُنزّل الملفات، ويقرؤها على دفعات صغيرة، ويبني المكتبة، ثم يحذف الملفات الخام. الملف نفسه لا يُرفع إلى المستودع.
+- التطبيع بمكتبة [ضاد (dhad)](https://github.com/dhad-ai/dhad): البحث يتجاهل التشكيل والتطويل واختلاف صور الهمزة والتاء المربوطة والألف المقصورة، ويقدّم العبارة المطابقة حرفياً ثم القصائد التي فيها كل الكلمات.
+- القصيدة المكرّرة بين المواقع تُحفظ مرة واحدة، بأفضل نسخة (الأكثر تشكيلاً والتي ذُكر بحرها).
+- تُحفظ قصائد الشعراء كلهم، القدماء والمعاصرين، ومن لم يُذكر عصره يوضع تحت "عصر غير محدد". لبناء مكتبة من الشعر الذي انتهت حقوق نشره فقط (العصور الكلاسيكية ومن تُوفّي قبل 1975) يُضاف الخيار `--public-domain`.
+- النتيجة الحالية: نحو 241 ألف قصيدة لـ 7,001 شاعر في 13 تصنيفاً للعصور، مع البحر والغرض، في ملف نحو 400 ميغابايت.
+- كل قصيدة تُعرض مع اسم موقعها الأصلي ورابط صفحتها.
+
+## البنية
+
+```
+backend/
+  app/
+    main.py              FastAPI: /api/poems/*, /api/match, /api/recite, /api/audio/*
+    poetry/library.py    مكتبة الشعر المحلية: البحث والشعراء والعصور والقصيدة العشوائية
+    poetry/build_library.py  بناء المكتبة من مجموعة أشعار مع تصفية حقوق النشر
+    art/famous.py        أشهر اللوحات من ويكي بيانات وصورها من ويكيميديا كومنز
+    art/sources.py       مصدر بديل: متحف المتروبوليتان (Open Access API)
+    matching/            القراءات المشتركة، التضمين، الاسترجاع، الحكم البصري
+    tts/                 الإلقاء (tiny-voca-arabic + الواجهة النصية المضمّنة، Apache-2.0)
+  scripts/build_index.py فهرسة اللوحات
+  tests/
+frontend/                React 19 + Vite + Tailwind v4 + Motion (RTL)
+```
+
+## الترخيص
+
+MIT. النموذج الصوتي tiny‑voca‑arabic وواجهته النصية المضمّنة في `backend/app/tts/tiny_voca_ar` مرخّصان بـ Apache‑2.0. اللوحات في الملكية العامة، وبيانات ويكي بيانات بترخيص CC0، وصورها من ويكيميديا كومنز. القصائد من مجموعة [أشعار (Ashaar)](https://huggingface.co/datasets/arbml/ashaar) المتاحة للاستخدام البحثي، وكل قصيدة تُنسب إلى شاعرها وموقعها الأصلي.

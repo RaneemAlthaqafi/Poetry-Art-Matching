@@ -1,0 +1,292 @@
+import { Check, Download, ExternalLink, Gauge, Gift, Loader2, Mic, Music, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
+import { useState } from 'react'
+import type { Poem, Recording } from '../api'
+import type { useRecitation } from '../useRecitation'
+import type { useVoiceRecorder } from '../useVoiceRecorder'
+
+type Rec = ReturnType<typeof useRecitation>
+type Mode = 'listen' | 'record' | 'original'
+
+export function PoemView({
+  poem,
+  rec,
+  voice,
+  mode,
+  onMode: setMode,
+  selected,
+  onSelect: setSelected,
+  onGift,
+}: {
+  poem: Poem
+  rec: Rec
+  voice: ReturnType<typeof useVoiceRecorder>
+  mode: Mode
+  onMode: (m: Mode) => void
+  selected: Set<number>
+  onSelect: (s: Set<number>) => void
+  onGift?: () => void
+}) {
+  const twoCol = poem.layout === 'hemistichs'
+  const count = selected.size
+
+  const recordings = poem.recordings ?? []
+  const tabs = [
+    ['listen', 'استمع للإلقاء', Volume2],
+    ['record', 'ألقِها بصوتك', Mic],
+    ...(recordings.length ? [['original', 'من الأرشيف', Music] as const] : []),
+  ] as const
+
+  const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
+  const toggleVerse = (i: number) => {
+    if (!canSelect) return
+    const next = new Set(selected)
+    if (next.has(i)) next.delete(i)
+    else next.add(i)
+    setSelected(next)
+  }
+
+  const verseClass = (vi: number, pi: number) => {
+    if (mode === 'listen') return rec.active?.verse === vi && rec.active.part === pi ? 'verse-active' : ''
+    if (voice.activeVerse === vi) return 'verse-active'
+    return selected.has(vi) ? '' : 'opacity-30'
+  }
+
+  return (
+    <article className="panel overflow-hidden">
+      <header className="border-b border-line/60 px-6 pt-5 pb-4">
+        <h2 className="font-poem text-3xl leading-snug text-paper">{poem.title}</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-paper-dim">
+          {poem.poet && <span className="text-gold">{poem.poet}</span>}
+          {poem.era && <span className="chip">{poem.era}</span>}
+          {poem.meter && <span className="chip">بحر {poem.meter.replace(/^بحر\s*/, '')}</span>}
+          {poem.rhyme && <span className="chip">قافية {poem.rhyme}</span>}
+        </div>
+      </header>
+
+      <div className="flex gap-1 border-b border-line/60 bg-ink/40 px-6 pt-3">
+        {tabs.map(([m, label, Icon]) => (
+          <button
+            key={m}
+            onClick={() => setMode(m)}
+            className={`flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-sm transition ${
+              mode === m ? 'bg-ink-2 text-paper' : 'text-muted hover:text-paper-dim'
+            }`}
+          >
+            <Icon size={14} className={mode === m ? 'text-gold' : ''} /> {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'original' && recordings.length ? (
+        <OriginalBar key={poem.id} recordings={recordings} />
+      ) : mode === 'record' ? (
+        <RecordBar voice={voice} count={count} total={poem.verses.length} onGift={onGift} />
+      ) : (
+        <RecitationBar rec={rec} />
+      )}
+
+      <div className="scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5">
+        {poem.verses.map((v, vi) => (
+          <div
+            key={vi}
+            onClick={() => toggleVerse(vi)}
+            className={`relative rounded-lg transition ${canSelect ? 'cursor-pointer pr-7 hover:bg-ink-3/60' : ''}`}
+          >
+            {canSelect && (
+              <span
+                className={`absolute top-1/2 right-1 grid size-4 -translate-y-1/2 place-items-center rounded border ${
+                  selected.has(vi) ? 'border-gold bg-gold text-ink' : 'border-line'
+                }`}
+              >
+                {selected.has(vi) && <Check size={11} />}
+              </span>
+            )}
+            {twoCol && v.length === 2 ? (
+              <div className="grid grid-cols-2 gap-x-8 text-center max-sm:grid-cols-1 max-sm:gap-y-0">
+                {v.map((h, pi) => (
+                  <p key={pi} className={`verse ${verseClass(vi, pi)}`}>
+                    {h}
+                  </p>
+                ))}
+              </div>
+            ) : (
+              <p className={`verse text-center ${verseClass(vi, 0)}`}>{v.join(' ')}</p>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {poem.attribution && (
+        <footer className="flex items-center justify-between gap-3 border-t border-line/60 px-6 py-3 text-xs text-muted">
+          <span>المصدر: {poem.attribution.text}</span>
+          <a href={poem.attribution.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-gold/80 hover:text-gold">
+            صفحة القصيدة الأصلية <ExternalLink size={12} />
+          </a>
+        </footer>
+      )}
+    </article>
+  )
+}
+
+/** The poem in a real voice. Only a thumbnail until the reader presses play, so YouTube's player
+ *  (and its cookies) never load for anyone who does not ask for it. */
+function OriginalBar({ recordings }: { recordings: Recording[] }) {
+  const [i, setI] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const r = recordings[Math.min(i, recordings.length - 1)]
+  const who = (x: Recording) => ({ poet: `بصوت ${x.performer}`, sung: `غناء ${x.performer}`, recited: `إلقاء ${x.performer}` })[x.kind]
+  const src = `https://www.youtube-nocookie.com/embed/${r.video}?autoplay=1&rel=0&start=${r.start ?? 0}`
+  return (
+    <div className="border-b border-line/60 px-6 py-3">
+      {recordings.length > 1 && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {recordings.map((x, k) => (
+            <button
+              key={x.video}
+              onClick={() => {
+                setI(k)
+                setPlaying(false)
+              }}
+              className={`chip transition ${k === i ? '!border-gold text-gold' : 'hover:text-paper'}`}
+            >
+              {who(x)}
+            </button>
+          ))}
+        </div>
+      )}
+      {playing ? (
+        <div className="aspect-video overflow-hidden rounded-lg bg-ink">
+          <iframe
+            src={src}
+            title={who(r)}
+            className="size-full"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setPlaying(true)}
+            className="group relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-ink"
+            aria-label={`شغّل ${who(r)}`}
+          >
+            <img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" className="size-full object-cover opacity-70 transition group-hover:opacity-90" />
+            <span className="absolute inset-0 grid place-items-center">
+              <span className="grid size-8 place-items-center rounded-full bg-gold text-ink">
+                <Play size={14} className="translate-x-px" />
+              </span>
+            </span>
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm text-paper">{who(r)}</div>
+            <div className="mt-0.5 text-xs text-muted">{{ poet: 'تسجيل حقيقي للشاعر يلقي قصيدته', sung: 'القصيدة كما غُنّيت', recited: 'إلقاء بصوت بشري' }[r.kind]}</div>
+          </div>
+          <a
+            href={`https://www.youtube.com/watch?v=${r.video}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1 text-xs text-gold/80 hover:text-gold"
+          >
+            يوتيوب <ExternalLink size={12} />
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const roundBtn = 'grid size-10 shrink-0 place-items-center rounded-full transition disabled:opacity-50'
+
+export function RecitationBar({ rec }: { rec: Rec }) {
+  const playing = rec.state === 'playing'
+  return (
+    <div className="flex items-center gap-3 border-b border-line/60 px-6 py-3">
+      <button
+        onClick={rec.toggle}
+        disabled={rec.state === 'loading'}
+        className={`${roundBtn} bg-gold text-ink hover:bg-[#e2c385]`}
+        aria-label={playing ? 'إيقاف مؤقت' : 'استمع للإلقاء'}
+      >
+        {rec.state === 'loading' ? <Loader2 size={18} className="animate-spin" /> : playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm text-paper-dim">
+          {rec.state === 'loading' ? 'يُولَّد الإلقاء…' : rec.state === 'error' ? rec.error : 'إلقاء صوتي'}
+        </div>
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/60">
+          <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${rec.progress * 100}%` }} />
+        </div>
+      </div>
+      <label className="flex items-center gap-1 text-xs text-muted" title="سرعة الإلقاء">
+        <Gauge size={14} />
+        <select value={rec.speed} onChange={(e) => rec.setSpeed(Number(e.target.value))} className="bg-transparent text-paper-dim outline-none">
+          <option value={0.8}>متأنٍّ</option>
+          <option value={0.92}>معتدل</option>
+          <option value={1.05}>سريع</option>
+        </select>
+      </label>
+    </div>
+  )
+}
+
+function RecordBar({ voice, count, total, onGift }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number; onGift?: () => void }) {
+  const t = `${Math.floor(voice.elapsed / 60)}:${String(Math.floor(voice.elapsed % 60)).padStart(2, '0')}`
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-b border-line/60 px-6 py-3">
+      {voice.state === 'recording' ? (
+        <>
+          <button onClick={voice.stop} className={`${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="إنهاء التسجيل">
+            <Square size={16} fill="currentColor" />
+          </button>
+          <div className="min-w-0 flex-1 text-sm">
+            <span className="me-2 inline-block size-2 animate-pulse rounded-full bg-rose" />
+            <span className="text-paper">يسجّل {t}</span>
+            <span className="ms-2 text-muted">
+              البيت {(voice.position ?? 0) + 1} من {count}: انتقل للتالي بالزر أو المسافة
+            </span>
+          </div>
+          <button onClick={voice.next} className="btn-ghost !py-1.5">
+            <SkipForward size={14} className="-scale-x-100" /> البيت التالي
+          </button>
+        </>
+      ) : voice.state === 'recorded' || voice.state === 'playing' ? (
+        <>
+          <button onClick={voice.play} className={`${roundBtn} bg-gold text-ink hover:bg-[#e2c385]`} aria-label="استمع لتسجيلك">
+            {voice.state === 'playing' ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
+          </button>
+          <div className="min-w-0 flex-1 text-sm text-paper-dim">إلقاؤك جاهز</div>
+          {onGift && (
+            <button onClick={onGift} className="btn-gold !px-4 !py-1.5 text-sm">
+              <Gift size={14} /> أهدِها
+            </button>
+          )}
+          {voice.url && (
+            <a href={voice.url} download={`القصيدة-بصوتي.${voice.take?.blob.type.includes('mp4') ? 'm4a' : 'webm'}`} className="btn-ghost !py-1.5">
+              <Download size={14} /> تنزيل
+            </a>
+          )}
+          <button onClick={voice.reset} className="btn-ghost !py-1.5">
+            <RotateCcw size={14} /> من جديد
+          </button>
+        </>
+      ) : (
+        <>
+          <button onClick={voice.start} disabled={!count} className={`${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="ابدأ التسجيل">
+            <Mic size={18} />
+          </button>
+          <div className="min-w-0 flex-1 text-sm text-paper-dim">
+            {voice.error ? (
+              <span className="text-rose">{voice.error}</span>
+            ) : (
+              <>
+                اختر الأبيات بالنقر عليها ({count} من {total})، ثم ابدأ وألقِ على رتمك
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

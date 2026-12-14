@@ -1,0 +1,248 @@
+import { BookOpen, ChevronDown, Gift, Loader2, Palette, Wand2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
+import { GiftDialog } from './components/GiftDialog'
+import { Immersive } from './components/Immersive'
+import { MatchView } from './components/MatchView'
+import { PoemPicker } from './components/PoemPicker'
+import { PoemView } from './components/PoemView'
+import { choosePlayer } from './player'
+import { useRecitation } from './useRecitation'
+import { useVoiceRecorder } from './useVoiceRecorder'
+
+export default function App() {
+  const [status, setStatus] = useState<Status | null>(null)
+  const [poem, setPoem] = useState<Poem | null>(null)
+  const [result, setResult] = useState<MatchResult | null>(null)
+  const [painting, setPainting] = useState<Painting | null>(null)
+  const [withheld, setWithheld] = useState<string | null>(null)
+  const [seen, setSeen] = useState<string[]>([])
+  const [matching, setMatching] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [immersive, setImmersive] = useState(false)
+  const [gift, setGift] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(true)
+  const rec = useRecitation(poem?.verses ?? null)
+  // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
+  const [mode, setMode] = useState<'listen' | 'record' | 'original'>('listen')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  useEffect(() => setSelected(new Set(poem?.verses.map((_, i) => i) ?? [])), [poem])
+  const verseIds = useMemo(() => [...selected].sort((a, b) => a - b), [selected])
+  const voice = useVoiceRecorder(verseIds)
+  const player = choosePlayer(mode, rec, voice, verseIds[0] ?? 0)
+  const changeMode = (m: 'listen' | 'record' | 'original') => {
+    if (m !== 'listen') rec.stop()
+    if (m !== 'record') voice.reset()
+    setMode(m)
+  }
+
+  useEffect(() => {
+    api.status().then(setStatus).catch(() => setStatus(null))
+  }, [])
+
+  // on a phone the painting is the reveal: bring it into view as soon as the poem is chosen
+  const stage = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (immersive) document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = ''
+    }
+  }, [immersive])
+
+  const pick = (p: Poem) => {
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => stage.current?.scrollIntoView({ behavior: 'smooth' }))
+    setPoem(p)
+    if (mode === 'original' && !p.recordings?.length) setMode('listen')
+    setPickerOpen(false)
+    setResult(null)
+    setPainting(null)
+    setWithheld(null)
+    setSeen([])
+    setError(null)
+    void match(p, [])
+  }
+
+  const match = async (p: Poem, exclude: string[]) => {
+    setMatching(true)
+    setError(null)
+    try {
+      const r = await api.match(p.verses, exclude, p.title, recentPaintings())
+      if ('withheld' in r) {
+        setWithheld(r.message)
+        return
+      }
+      setResult(r)
+      setPainting(r.painting)
+      setSeen([...exclude, r.painting.id])
+      rememberPainting(r.painting.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذّرت المطابقة')
+    } finally {
+      setMatching(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
+      <header className="flex flex-wrap items-center justify-between gap-4 py-7">
+        <div className="flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-2xl border border-gold/40 bg-gold/10">
+            <Palette size={20} className="text-gold" />
+          </div>
+          <div>
+            <h1 className="font-poem text-3xl leading-none text-paper">
+              قصيدة <span className="text-gold">و</span>لوحة
+            </h1>
+            <p className="mt-1 text-xs text-muted">الشعر العربي يلتقي بروائع الفن العالمي، ويُلقى بصوت</p>
+          </div>
+        </div>
+        {status?.library && status.index && (
+          <p className="text-xs text-muted">
+            {status.library.poems.toLocaleString('ar-EG')} قصيدة · {status.index.paintings.toLocaleString('ar-EG')} لوحة
+          </p>
+        )}
+      </header>
+
+      <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <section className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+          {poem && !pickerOpen ? (
+            <button
+              onClick={() => setPickerOpen(true)}
+              className="panel flex w-full items-center justify-between px-5 py-3 text-sm text-paper-dim transition hover:border-gold/50"
+            >
+              <span className="flex items-center gap-2">
+                <BookOpen size={15} className="text-gold" /> اختر قصيدة أخرى
+              </span>
+              <ChevronDown size={16} />
+            </button>
+          ) : (
+            <PoemPicker library={!!status?.library} onPick={pick} />
+          )}
+          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} onGift={painting || withheld ? () => setGift(true) : undefined} />}
+        </section>
+
+        <section ref={stage} className={`scroll-mt-4 lg:sticky lg:top-6 lg:self-start ${poem ? 'max-lg:order-first' : ''}`}>
+          <AnimatePresence mode="wait">
+            {withheld ? (
+              <motion.div key="withheld" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
+                <div className="max-w-md">
+                  <p className="font-poem text-3xl leading-relaxed text-gold">صلى الله عليه وسلم</p>
+                  <p className="mt-5 font-poem text-xl leading-9 text-paper">{withheld}</p>
+                  <button onClick={() => setGift(true)} className="btn-ghost mt-6 !py-1.5 text-xs">
+                    <Gift size={13} /> أهدِ القصيدة
+                  </button>
+                </div>
+              </motion.div>
+            ) : matching && !result ? (
+              <motion.div key="loading" {...fade} className="panel grid min-h-[60vh] place-items-center">
+                <MatchingStages paintings={status?.index?.paintings} />
+              </motion.div>
+            ) : result && painting && poem ? (
+              <motion.div key="result" {...fade}>
+                <MatchView
+                  result={result}
+                  painting={painting}
+                  onSelect={setPainting}
+                  onAnother={() => match(poem, seen)}
+                  onImmersive={() => setImmersive(true)}
+                  onGift={() => setGift(true)}
+                  busy={matching}
+                />
+              </motion.div>
+            ) : (
+              <motion.div key="empty" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
+                <div className="max-w-sm">
+                  <Wand2 className="mx-auto text-gold/70" size={30} />
+                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
+                  <p className="mt-3 text-sm leading-7 text-muted">
+                    نقرأ صور القصيدة ومشاعرها، ثم نتأمل أشهر لوحات العالم لنختار أقربها إلى روحها، ونخبرك بما
+                    يجمع بينهما.
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {error && <p className="mt-3 text-sm text-rose">{error}</p>}
+        </section>
+      </main>
+
+      <AnimatePresence>
+        {immersive && poem && painting && !withheld && (
+          <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} />
+        )}
+        {gift && poem && (painting || withheld) && (
+          <GiftDialog
+            poem={poem}
+            painting={withheld ? null : painting}
+            verseIds={verseIds}
+            take={mode === 'record' ? voice.take : null}
+            speed={rec.speed}
+            voices={status?.voices ?? null}
+            onClose={() => setGift(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <footer className="mt-14 text-center text-xs leading-6 text-muted">
+        القصائد من مجموعة{' '}
+        <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
+          أشعار
+        </a>
+        · اللوحات من{' '}
+        <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
+          ويكيميديا كومنز
+        </a>{' '}
+        (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
+      </footer>
+    </div>
+  )
+}
+
+// the paintings this visitor was shown lately (this browser only), so new poems favour new paintings
+const RECENT_KEY = 'recent-paintings'
+function recentPaintings(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+  } catch {
+    return []
+  }
+}
+function rememberPainting(id: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentPaintings().filter((x) => x !== id)].slice(0, 40)))
+  } catch {
+    /* private mode: no memory, no harm */
+  }
+}
+
+const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0.35 } }
+
+/** What the matcher is doing, step by step, so the short wait reads as care rather than delay. */
+function MatchingStages({ paintings }: { paintings?: number }) {
+  const steps = [
+    'نقرأ القصيدة ونتأمّل صورها…',
+    paintings ? `نطوف بين ${paintings.toLocaleString('ar-EG')} لوحة…` : 'نطوف بين اللوحات…',
+    'نختار أقربها إلى روح القصيدة…',
+  ]
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setI((k) => Math.min(k + 1, steps.length - 1)), 1600)
+    return () => clearInterval(t)
+  }, [steps.length])
+  return (
+    <div className="text-center">
+      <Loader2 className="mx-auto animate-spin text-gold" size={28} />
+      <AnimatePresence mode="wait">
+        <motion.p key={i} {...fade} className="mt-4 font-poem text-xl text-paper-dim">
+          {steps[i]}
+        </motion.p>
+      </AnimatePresence>
+      <div className="mt-4 flex justify-center gap-1.5">
+        {steps.map((_, k) => (
+          <span key={k} className={`h-1 w-6 rounded-full transition-colors duration-500 ${k <= i ? 'bg-gold' : 'bg-line'}`} />
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,617 @@
+import { Check, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Trash2, Volume2, VolumeX, X, Loader2, Lock } from 'lucide-react'
+import { motion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Ambience } from '../ambience'
+import { api, type Painting, type Poem, type VoiceSettings } from '../api'
+import { letterLink, sealLetter } from '../gift/letter'
+import { WaxSeal } from './LetterView'
+import { arabicDay, deleteVoice, forgetLink, uploadVoice, type StoredVoice } from '../gift/voice'
+import { canMakeVideo, formats, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
+import type { useVoiceRecorder } from '../useVoiceRecorder'
+
+type Take = ReturnType<typeof useVoiceRecorder>['take']
+
+/** Gift the poem: as a letter (a link that carries itself) or as a clip sized for where it will be shared. */
+export function GiftDialog({
+  poem,
+  painting,
+  verseIds,
+  take,
+  speed,
+  voices,
+  onClose,
+}: {
+  poem: Poem
+  painting: Painting | null
+  verseIds: number[]
+  take: Take
+  speed: number
+  voices: VoiceSettings | null
+  onClose: () => void
+}) {
+  const [to, setTo] = useState('')
+  const [from, setFrom] = useState('')
+  const [message, setMessage] = useState('')
+  const [fx, setFx] = useState<Set<Ambience>>(new Set(['rain']))
+  // the sound of the verses: the reader's own take, the site's recitation, or none (read in silence)
+  const [sound, setSound] = useState<'voice' | 'tts' | 'none'>(take ? 'voice' : 'tts')
+  const useVoice = sound === 'voice' && !!take
+  // what the gift carries: both, or only one of them (no painting at all when the poem may not have one)
+  const [content, setContent] = useState<'both' | 'poem' | 'painting'>(painting ? 'both' : 'poem')
+  const art = content === 'poem' ? null : painting
+  const withPoem = content !== 'painting'
+  const [kind, setKind] = useState<'letter' | 'video'>('letter')
+
+  // the verses the gift carries: those the reader recorded, or those selected on the page
+  const ids = useVoice && take ? take.verses : verseIds.length ? verseIds : poem.verses.map((_, i) => i)
+  const verses = withPoem ? ids.map((i) => poem.verses[i]).filter(Boolean) : []
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const toggleFx = (k: Ambience) => {
+    const next = new Set(fx)
+    if (next.has(k)) next.delete(k)
+    else next.add(k)
+    setFx(next)
+  }
+
+  const input = 'w-full rounded-xl border border-line bg-ink/60 px-3 py-2 text-sm text-paper outline-none placeholder:text-muted focus:border-gold/60'
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="أهدِ القصيدة"
+    >
+      <motion.div
+        initial={{ y: 16, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        className="panel my-6 w-full max-w-xl !bg-ink-2 p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-poem text-3xl text-paper">{withPoem ? 'أهدِ القصيدة' : 'أهدِ اللوحة'}</h2>
+            <p className="mt-1 text-sm text-muted">
+              {withPoem && `«${poem.title}»`}
+              {withPoem && art && ' مع '}
+              {art && `لوحة ${art.title_ar || art.title}`}
+            </p>
+          </div>
+          <button onClick={onClose} className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink-3 hover:text-paper" aria-label="إغلاق">
+            <X size={18} />
+          </button>
+        </div>
+
+        {painting && (
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted">تحمل الهدية:</span>
+            {(
+              [
+                ['both', 'القصيدة واللوحة'],
+                ['poem', 'القصيدة وحدها'],
+                ['painting', 'اللوحة وحدها'],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} onClick={() => setContent(k)} aria-pressed={content === k} className={`chip transition ${content === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label className="text-xs text-paper-dim">
+            إلى
+            <input value={to} onChange={(e) => setTo(e.target.value.slice(0, 60))} placeholder="اسم من تهديه" className={`${input} mt-1`} />
+          </label>
+          <label className="text-xs text-paper-dim">
+            من
+            <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 60))} placeholder="اسمك" className={`${input} mt-1`} />
+          </label>
+          <label className="col-span-2 text-xs text-paper-dim">
+            كلمة الإهداء <span className="text-muted">(اختيارية)</span>
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value.slice(0, 280))}
+              rows={2}
+              placeholder={withPoem ? 'أهديك هذه الأبيات لأنها تشبهك…' : 'أهديك هذه اللوحة لأنها تشبهك…'}
+              className={`${input} mt-1 resize-none font-poem text-base`}
+            />
+          </label>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted">الأجواء:</span>
+          {(
+            [
+              ['rain', 'مطر', CloudRain],
+              ['fire', 'نار', Flame],
+            ] as const
+          ).map(([k, label, Icon]) => (
+            <button key={k} onClick={() => toggleFx(k)} aria-pressed={fx.has(k)} className={`chip transition ${fx.has(k) ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+              <Icon size={12} /> {label}
+            </button>
+          ))}
+          {withPoem && (
+            <>
+              <span className="ms-3 text-muted">الإلقاء:</span>
+              {(
+                [
+                  ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
+                  ['tts', 'الإلقاء الآلي', Volume2],
+                  ['none', 'بلا إلقاء', VolumeX],
+                ] as const
+              ).map(([k, label, Icon]) => (
+                <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                  <Icon size={12} /> {label}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+
+        <div className="mt-5 grid grid-cols-2 gap-1 rounded-full border border-line p-1 text-sm">
+          {(
+            [
+              ['letter', 'رسالة', Mail],
+              ['video', 'مقطع للمشاركة', Film],
+            ] as const
+          ).map(([k, label, Icon]) => (
+            <button
+              key={k}
+              onClick={() => setKind(k)}
+              className={`flex items-center justify-center gap-1.5 rounded-full py-2 transition ${kind === k ? 'bg-gold text-ink' : 'text-paper-dim hover:text-paper'}`}
+            >
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+        </div>
+
+        {kind === 'letter' ? (
+          <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} take={withPoem && useVoice ? take : null} recite={withPoem && sound === 'tts'} voices={voices} />
+        ) : (
+          <VideoPanel
+            key={content + sound}
+            poem={poem}
+            painting={art}
+            verses={verses}
+            to={to}
+            from={from}
+            message={message}
+            fx={[...fx]}
+            take={withPoem && useVoice ? take : null}
+            silent={sound === 'none'}
+            speed={speed}
+          />
+        )}
+      </motion.div>
+    </motion.div>
+  )
+}
+
+function LetterPanel({
+  poem,
+  painting,
+  verses,
+  to,
+  from,
+  message,
+  fx,
+  take,
+  recite,
+  voices,
+}: {
+  poem: Poem
+  painting: Painting | null
+  verses: Poem['verses']
+  to: string
+  from: string
+  message: string
+  fx: Ambience[]
+  take: Take
+  recite: boolean
+  voices: VoiceSettings | null
+}) {
+  const [link, setLink] = useState<string | null>(null)
+  // your voice: inside the letter (encrypted, kept for a while) or as a file sent beside the link
+  const canStore = !!voices?.enabled
+  const [carry, setCarry] = useState<'inside' | 'file'>(canStore ? 'inside' : 'file')
+  const [consent, setConsent] = useState(false)
+  const [stored, setStored] = useState<StoredVoice | null>(null)
+  const [storing, setStoring] = useState(false)
+  const [storeError, setStoreError] = useState<string | null>(null)
+  const [forgetCopied, setForgetCopied] = useState(false)
+  const inside = !!take && carry === 'inside'
+  // a new take is a new recording: what was stored for the old one no longer belongs to this letter
+  useEffect(() => {
+    setStored(null)
+    setConsent(false)
+  }, [take])
+
+  const store = async () => {
+    if (!take) return
+    setStoring(true)
+    setStoreError(null)
+    try {
+      setStored(await uploadVoice(take.blob))
+    } catch (e) {
+      setStoreError(e instanceof Error ? e.message : 'تعذّر حفظ التسجيل')
+    } finally {
+      setStoring(false)
+    }
+  }
+  const forget = async () => {
+    if (stored && (await deleteVoice(stored.id, stored.deleteToken))) {
+      setStored(null)
+      setConsent(false)
+    }
+  }
+  const [copied, setCopied] = useState(false)
+  const [sealInput, setSealInput] = useState('')
+  const seal = sealLetter(sealInput, sealLetter(from))
+
+  // the link is rebuilt whenever the letter changes, so what is sent is what is shown
+  useEffect(() => {
+    let live = true
+    setCopied(false)
+    if (inside && !stored) {
+      setLink(null) // nothing to send until the voice is stored
+      return
+    }
+    void letterLink({
+      v: 1,
+      to: to.trim(),
+      from: from.trim(),
+      message: message.trim(),
+      title: verses.length ? poem.title : '',
+      poet: verses.length ? poem.poet : '',
+      verses: verses.slice(0, 24),
+      poem: verses.length && poem.source === 'library' ? poem.id : undefined,
+      painting: painting?.id,
+      fx,
+      date: new Date().toISOString().slice(0, 10),
+      seal,
+      recite: verses.length ? recite : undefined,
+      voice: take && !inside ? true : undefined,
+      vo: inside && stored && take ? { id: stored.id, key: stored.key, type: stored.type, exp: stored.expires, marks: take.marks.map((m) => Math.round(m * 100) / 100) } : undefined,
+    }).then((l) => live && setLink(l))
+    return () => {
+      live = false
+    }
+  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite, take, inside, stored])
+
+  const what = verses.length && painting ? 'قصيدة ولوحة' : verses.length ? 'قصيدة' : 'لوحة'
+  const note = `${to.trim() ? `إلى ${to.trim()}: ` : ''}رسالة فيها ${what}، افتحها هنا`
+  const copy = async () => {
+    if (!link) return
+    await navigator.clipboard.writeText(link)
+    setCopied(true)
+  }
+  // your voice travels beside the link as a file (it is never uploaded): one share on a phone
+  const voiceFile = take ? new File([take.blob], `إلقائي.${take.blob.type.includes('mp4') ? 'm4a' : 'webm'}`, { type: take.blob.type }) : null
+  const canShareVoice = !!voiceFile && !!navigator.canShare?.({ files: [voiceFile] })
+  const shareWithVoice = () =>
+    link && voiceFile && navigator.share({ files: [voiceFile], title: 'رسالة', text: `${note}\n${link}` }).catch(() => {})
+  const voiceUrl = useMemo(() => (take ? URL.createObjectURL(take.blob) : null), [take])
+  useEffect(() => () => {
+    if (voiceUrl) URL.revokeObjectURL(voiceUrl)
+  }, [voiceUrl])
+  const share = () => link && navigator.share?.({ title: verses.length ? `رسالة: ${poem.title}` : 'رسالة', text: note, url: link }).catch(() => {})
+
+  const btn = 'btn-ghost !justify-center !py-2 text-sm'
+  return (
+    <div className="mt-5">
+      <p className="text-sm leading-7 text-paper-dim">
+        رسالة على ورق قديم بختم من شمع: يفتحها من تهديه فيرى{' '}
+        {verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
+        {verses.length && recite ? ' ويسمع إلقاءها' : ''}
+        {take ? (inside ? '، ويسمع صوتك والأبيات تتلوّن معه' : '، ويسمع صوتك في الملف المرفق معها') : ''}
+        {fx.length ? ' مع صوت ' + fx.map((k) => (k === 'rain' ? 'المطر' : 'النار')).join(' و') : ''}. نصّها محفوظ داخل الرابط نفسه، فلا يمر
+        بخوادمنا ولا تنتهي صلاحيته.
+      </p>
+      <div className="mt-4 flex items-center gap-3">
+        <WaxSeal letter={seal} className="size-12 shrink-0" />
+        <label className="text-xs text-paper-dim">
+          الحرف على الختم
+          <input
+            value={sealInput}
+            onChange={(e) => setSealInput([...e.target.value.trim()].slice(-1).join(''))}
+            placeholder={seal}
+            maxLength={2}
+            aria-label="الحرف على ختم الرسالة"
+            className="mt-1 block w-16 rounded-xl border border-line bg-ink/60 px-3 py-1.5 text-center font-poem text-lg text-paper outline-none placeholder:text-muted focus:border-gold/60"
+          />
+        </label>
+        <p className="text-xs leading-6 text-muted">حرف من اسمك أو اسم من تهديه، يُطبع على الشمع.</p>
+      </div>
+      {take && (
+        <div className="mt-4 rounded-xl border border-gold/30 bg-gold/5 p-3">
+          {canStore && (
+            <div className="mb-3 flex flex-wrap gap-2 text-xs">
+              <button onClick={() => setCarry('inside')} aria-pressed={carry === 'inside'} className={`chip transition ${carry === 'inside' ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                صوتك داخل الرسالة
+              </button>
+              <button onClick={() => setCarry('file')} aria-pressed={carry === 'file'} className={`chip transition ${carry === 'file' ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                ملف مرفق مع الرابط
+              </button>
+            </div>
+          )}
+          {inside ? (
+            stored ? (
+              <div className="space-y-2 text-xs leading-6 text-paper-dim">
+                <p>
+                  <Check size={13} className="inline text-gold" /> صوتك في الرسالة، محفوظ مشفّراً حتى {arabicDay(stored.expires)} ثم يُحذف تلقائياً.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(forgetLink(stored))
+                      setForgetCopied(true)
+                    }}
+                    className="btn-ghost !py-1.5 text-xs"
+                  >
+                    {forgetCopied ? <Check size={13} className="text-gold" /> : <Copy size={13} />} انسخ رابط الحذف واحتفظ به
+                  </button>
+                  <button onClick={forget} className="btn-ghost !py-1.5 text-xs text-rose">
+                    <Trash2 size={13} /> احذف التسجيل الآن
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs leading-6 text-paper-dim">
+                <p>
+                  ليسمع من تهديه صوتك داخل الرسالة، يُحفظ تسجيلك على خادم الموقع <b className="text-paper">{voices?.ttl_days} يوماً</b> ثم يُحذف تلقائياً.
+                  يُشفَّر على جهازك قبل أن يُرسل، ومفتاحه داخل رابط الرسالة وحده، فلا يسمعه أحد غير من معه الرابط، ولا نحن. لا يُستعمل لأي غرض
+                  آخر، ويمكنك حذفه متى شئت.
+                </p>
+                <label className="mt-2 flex cursor-pointer items-start gap-2 text-paper">
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[#d6b26e]" />
+                  أوافق على حفظ تسجيلي مشفّراً {voices?.ttl_days} يوماً ثم حذفه
+                </label>
+                <button onClick={store} disabled={!consent || storing} className="btn-gold mt-2 !py-2 text-sm">
+                  {storing ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} جهّز الرسالة بصوتي
+                </button>
+                {storeError && <p className="mt-2 text-rose">{storeError}</p>}
+              </div>
+            )
+          ) : (
+            <>
+              <p className="text-xs leading-6 text-paper-dim">
+                صوتك لا يُرفع إلى أي مكان، فهو يُرسل ملفاً مع الرابط.{' '}
+                {canShareVoice ? 'شارك الاثنين معاً بضغطة واحدة:' : 'احفظ ملف صوتك وأرفقه مع الرابط في رسالتك:'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {canShareVoice && (
+                  <button onClick={shareWithVoice} disabled={!link} className="btn-gold !py-2 text-sm">
+                    <Share2 size={14} /> شارك الرسالة مع صوتك
+                  </button>
+                )}
+                {voiceUrl && voiceFile && (
+                  <a href={voiceUrl} download={voiceFile.name} className={canShareVoice ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
+                    <Download size={14} /> حفظ صوتك
+                  </a>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <button onClick={copy} disabled={!link} className={btn}>
+          {copied ? <Check size={14} className="text-gold" /> : <Copy size={14} />} {copied ? 'نُسخ' : 'نسخ الرابط'}
+        </button>
+        <a href={link ? `https://wa.me/?text=${encodeURIComponent(`${note}\n${link}`)}` : undefined} target="_blank" rel="noreferrer" className={btn}>
+          <MessageCircle size={14} /> واتساب
+        </a>
+        <a
+          href={link ? `mailto:?subject=${encodeURIComponent(verses.length ? `رسالة: ${poem.title}` : 'رسالة')}&body=${encodeURIComponent(`${note}\n\n${link}${from.trim() ? `\n\n${from.trim()}` : ''}`)}` : undefined}
+          className={btn}
+        >
+          <Mail size={14} /> بريد
+        </a>
+        {'share' in navigator ? (
+          <button onClick={share} disabled={!link} className={btn}>
+            <Share2 size={14} /> مشاركة
+          </button>
+        ) : (
+          <a href={link ?? undefined} target="_blank" rel="noreferrer" className={btn}>
+            معاينة
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function VideoPanel({
+  poem,
+  painting,
+  verses,
+  to,
+  from,
+  message,
+  fx,
+  take,
+  silent,
+  speed,
+}: {
+  poem: Poem
+  painting: Painting | null
+  verses: Poem['verses']
+  to: string
+  from: string
+  message: string
+  fx: Ambience[]
+  take: Take
+  silent: boolean
+  speed: number
+}) {
+  const all = useMemo(formats, [])
+  const [format, setFormat] = useState<Format>(all[0])
+  const [state, setState] = useState<'idle' | 'making' | 'done' | 'error'>('idle')
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [video, setVideo] = useState<(GiftVideo & { url: string }) | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const abort = useRef<AbortController | null>(null)
+
+  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => () => {
+    if (video) URL.revokeObjectURL(video.url)
+  }, [video])
+
+  if (!canMakeVideo()) {
+    return <p className="mt-5 text-sm leading-7 text-paper-dim">متصفحك لا يدعم صنع المقاطع. جرّب كروم أو سفاري أو فايرفوكس بإصدار حديث، أو أرسلها رسالة.</p>
+  }
+
+  const make = async () => {
+    setState('making')
+    setError(null)
+    setProgress(0)
+    setVideo(null)
+    const ctl = new AbortController()
+    abort.current = ctl
+    try {
+      let audio: Blob | null = null
+      let timeline: Timed[] = []
+      let length: number | undefined
+      if (!verses.length) {
+        // the painting alone: no voice, only the ambience and the dedication
+      } else if (silent) {
+        // read in silence: each verse stays long enough to be read slowly, longer verses a little longer
+        let t = 0
+        timeline = verses.slice(0, 40).map((verse) => {
+          const start = t
+          t += Math.min(9, 3.5 + verse.join(' ').split(/\s+/).length * 0.35)
+          return { verse, start }
+        })
+        length = t
+      } else if (take) {
+        audio = take.blob
+        timeline = take.verses.map((vi, k) => ({ verse: poem.verses[vi], start: take.marks[k] ?? 0 }))
+      } else {
+        const r = await api.recite(verses.slice(0, 60), speed)
+        audio = await (await fetch(r.audio_url)).blob()
+        timeline = verses.slice(0, 60).map((verse, k) => {
+          const starts = r.segments.filter((s) => s.verse === k).map((s) => s.start)
+          return { verse, start: k === 0 ? 0 : starts.length ? Math.min(...starts) : Infinity }
+        }).filter((t) => t.start !== Infinity)
+      }
+      const out = await renderGift(
+        {
+          format,
+          image: painting ? `/api/paintings/${encodeURIComponent(painting.id)}/image.jpg` : null,
+          audio,
+          length,
+          timeline,
+          title: verses.length ? poem.title : '',
+          poet: verses.length ? poem.poet : '',
+          to: to.trim(),
+          from: from.trim(),
+          message: message.trim(),
+          painting: painting ? `${painting.title_ar || painting.title} · ${painting.artist_ar || painting.artist}` : '',
+          fx,
+          canvas: canvas.current ?? undefined,
+        },
+        setProgress,
+        ctl.signal,
+      )
+      setVideo({ ...out, url: URL.createObjectURL(out.blob) })
+      setState('done')
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') {
+        setState('idle')
+        return
+      }
+      setError(e instanceof Error ? e.message : 'تعذّر صنع المقطع')
+      setState('error')
+    }
+  }
+
+  const fileName = `${verses.length ? poem.title : painting?.title_ar || painting?.title || 'إهداء'}-${format.id}`.replace(/[\\/:*?"<>|]/g, '')
+  const file = video ? new File([video.blob], `${fileName}.${video.ext}`, { type: video.blob.type }) : null
+  const canShareFile = !!file && !!navigator.canShare?.({ files: [file] })
+  const share = () => file && navigator.share({ files: [file], title: verses.length ? poem.title : 'إهداء' }).catch(() => {})
+
+  return (
+    <div className="mt-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {all.map((f) => (
+          <button
+            key={f.id}
+            onClick={() => setFormat(f)}
+            disabled={state === 'making'}
+            aria-pressed={format.id === f.id}
+            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-start transition ${format.id === f.id ? 'border-gold bg-gold/10' : 'border-line hover:border-gold/40'}`}
+          >
+            <span
+              className={`shrink-0 rounded-[3px] border ${format.id === f.id ? 'border-gold' : 'border-paper-dim/60'}`}
+              style={{ width: (16 * f.w) / Math.max(f.w, f.h), height: (16 * f.h) / Math.max(f.w, f.h) }}
+            />
+            <span className="min-w-0">
+              <span className="block truncate text-sm text-paper">{f.label}</span>
+              <span className="block text-[11px] text-muted">{f.hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className={`mt-4 overflow-hidden rounded-xl bg-black ${state === 'idle' || state === 'error' ? 'hidden' : ''}`}>
+        {state === 'done' && video ? (
+          <video src={video.url} controls playsInline className="mx-auto max-h-[46vh] w-auto" />
+        ) : (
+          <canvas ref={canvas} className="mx-auto max-h-[46vh] w-auto max-w-full" />
+        )}
+      </div>
+
+      {state === 'making' && (
+        <div className="mt-3">
+          <div className="h-1 overflow-hidden rounded-full bg-line/60">
+            <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-muted">يُصنع المقطع على جهازك بزمنه الحقيقي، فابقَ في هذه الصفحة حتى يكتمل.</p>
+        </div>
+      )}
+      {error && <p className="mt-3 text-sm text-rose">{error}</p>}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {state === 'making' ? (
+          <button onClick={() => abort.current?.abort()} className="btn-ghost !py-2 text-sm">
+            إلغاء
+          </button>
+        ) : state === 'done' && video ? (
+          <>
+            {canShareFile && (
+              <button onClick={share} className="btn-gold !py-2 text-sm">
+                <Share2 size={15} /> شارك المقطع
+              </button>
+            )}
+            <a href={video.url} download={`${fileName}.${video.ext}`} className={canShareFile ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
+              <Download size={15} /> حفظ المقطع
+            </a>
+            <button onClick={make} className="btn-ghost !py-2 text-sm">
+              صنعه من جديد
+            </button>
+          </>
+        ) : (
+          <button onClick={make} className="btn-gold !py-2 text-sm">
+            <Film size={15} /> {state === 'error' ? 'حاول مجدداً' : 'اصنع المقطع'}
+          </button>
+        )}
+      </div>
+      {state === 'done' && video?.ext === 'webm' && (
+        <p className="mt-3 text-xs leading-6 text-muted">صُنع المقطع بصيغة WebM لأن متصفحك لا يكتب MP4؛ بعض التطبيقات تقبله وبعضها لا، وكروم أو سفاري يصنعانه MP4.</p>
+      )}
+    </div>
+  )
+}

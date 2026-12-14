@@ -1,0 +1,26 @@
+# Local:       docker compose up --build                                        -> http://localhost:8080
+# Production:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build   (HTTPS)
+services:
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      WORKERS: "${WORKERS:-2}"
+      OMP_NUM_THREADS: "${THREADS:-4}"   # CPU threads per worker: cores / WORKERS
+    volumes:
+      - ./backend/data/index:/app/data/index:ro   # the painting index (copied to the server once)
+      - cache:/app/data/cache                      # recitation audio, poem readings, image cache
+      - voices:/app/data/voices                    # encrypted letter voices, deleted after VOICE_TTL_DAYS
+      - models:/app/data/hf                        # embedding and TTS models, downloaded once
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+volumes:
+  cache:
+  voices:
+  models:
