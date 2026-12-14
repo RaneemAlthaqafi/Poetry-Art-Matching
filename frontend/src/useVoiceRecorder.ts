@@ -48,7 +48,8 @@ export function useVoiceRecorder(verseIds: number[]) {
       return
     }
     const chunks: Blob[] = []
-    const rec = new MediaRecorder(stream.current)
+    const mimeType = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus'].find((m) => MediaRecorder.isTypeSupported(m))
+    const rec = new MediaRecorder(stream.current, mimeType ? { mimeType } : undefined)
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
     rec.onstop = () => {
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' })

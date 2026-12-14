@@ -144,6 +144,11 @@ export function LetterView() {
               </>
               )}
 
+              {letter.voice && letter.verses.length > 0 && (
+                <p className="mt-8 text-center font-poem text-lg opacity-75">
+                  {letter.from ? `أُلقيت هذه الأبيات بصوت ${letter.from}` : 'أُلقيت هذه الأبيات بصوت مرسلها'}، وتجد التسجيل مرفقاً مع هذه الرسالة.
+                </p>
+              )}
               <p className="mt-12 text-left font-poem text-2xl">{letter.from ? `المخلص، ${letter.from}` : 'مع خالص المودة'}</p>
               <WaxSeal letter={letter.seal} className="absolute -bottom-7 left-1/2 size-16 -translate-x-1/2" />
             </article>

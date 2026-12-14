@@ -175,7 +175,7 @@ export function GiftDialog({
         </div>
 
         {kind === 'letter' ? (
-          <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} voice={withPoem && useVoice} recite={sound !== 'none'} />
+          <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} take={withPoem && useVoice ? take : null} recite={withPoem && sound === 'tts'} />
         ) : (
           <VideoPanel
             key={content + sound}
@@ -204,7 +204,7 @@ function LetterPanel({
   from,
   message,
   fx,
-  voice,
+  take,
   recite,
 }: {
   poem: Poem
@@ -214,7 +214,7 @@ function LetterPanel({
   from: string
   message: string
   fx: Ambience[]
-  voice: boolean
+  take: Take
   recite: boolean
 }) {
   const [link, setLink] = useState<string | null>(null)
@@ -240,11 +240,12 @@ function LetterPanel({
       date: new Date().toISOString().slice(0, 10),
       seal,
       recite: verses.length ? recite : undefined,
+      voice: take ? true : undefined,
     }).then((l) => live && setLink(l))
     return () => {
       live = false
     }
-  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite])
+  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite, !!take])
 
   const what = verses.length && painting ? 'قصيدة ولوحة' : verses.length ? 'قصيدة' : 'لوحة'
   const note = `${to.trim() ? `إلى ${to.trim()}: ` : ''}رسالة فيها ${what}، افتحها هنا`
@@ -253,6 +254,15 @@ function LetterPanel({
     await navigator.clipboard.writeText(link)
     setCopied(true)
   }
+  // your voice travels beside the link as a file (it is never uploaded): one share on a phone
+  const voiceFile = take ? new File([take.blob], `إلقائي.${take.blob.type.includes('mp4') ? 'm4a' : 'webm'}`, { type: take.blob.type }) : null
+  const canShareVoice = !!voiceFile && !!navigator.canShare?.({ files: [voiceFile] })
+  const shareWithVoice = () =>
+    link && voiceFile && navigator.share({ files: [voiceFile], title: 'رسالة', text: `${note}\n${link}` }).catch(() => {})
+  const voiceUrl = useMemo(() => (take ? URL.createObjectURL(take.blob) : null), [take])
+  useEffect(() => () => {
+    if (voiceUrl) URL.revokeObjectURL(voiceUrl)
+  }, [voiceUrl])
   const share = () => link && navigator.share?.({ title: verses.length ? `رسالة: ${poem.title}` : 'رسالة', text: note, url: link }).catch(() => {})
 
   const btn = 'btn-ghost !justify-center !py-2 text-sm'
@@ -262,6 +272,7 @@ function LetterPanel({
         رسالة على ورق قديم بختم من شمع: يفتحها من تهديه فيرى{' '}
         {verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
         {verses.length && recite ? ' ويسمع إلقاءها' : ''}
+        {take ? '، ويسمع صوتك في الملف المرفق معها' : ''}
         {fx.length ? ' مع صوت ' + fx.map((k) => (k === 'rain' ? 'المطر' : 'النار')).join(' و') : ''}. كل ما فيها محفوظ داخل الرابط نفسه، فلا تمر
         بخوادمنا ولا تنتهي صلاحيتها.
       </p>
@@ -280,6 +291,26 @@ function LetterPanel({
         </label>
         <p className="text-xs leading-6 text-muted">حرف من اسمك أو اسم من تهديه، يُطبع على الشمع.</p>
       </div>
+      {take && (
+        <div className="mt-4 rounded-xl border border-gold/30 bg-gold/5 p-3">
+          <p className="text-xs leading-6 text-paper-dim">
+            صوتك لا يُرفع إلى أي مكان، فهو يُرسل ملفاً مع الرابط.{' '}
+            {canShareVoice ? 'شارك الاثنين معاً بضغطة واحدة:' : 'احفظ ملف صوتك وأرفقه مع الرابط في رسالتك:'}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {canShareVoice && (
+              <button onClick={shareWithVoice} disabled={!link} className="btn-gold !py-2 text-sm">
+                <Share2 size={14} /> شارك الرسالة مع صوتك
+              </button>
+            )}
+            {voiceUrl && voiceFile && (
+              <a href={voiceUrl} download={voiceFile.name} className={canShareVoice ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
+                <Download size={14} /> حفظ صوتك
+              </a>
+            )}
+          </div>
+        </div>
+      )}
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <button onClick={copy} disabled={!link} className={btn}>
           {copied ? <Check size={14} className="text-gold" /> : <Copy size={14} />} {copied ? 'نُسخ' : 'نسخ الرابط'}
@@ -303,11 +334,6 @@ function LetterPanel({
           </a>
         )}
       </div>
-      {voice && (
-        <p className="mt-3 text-xs leading-6 text-muted">
-          صوتك لا يسافر داخل الرابط ولا يُرفع إلى أي مكان. إن أردت أن يسمعه، اصنع «مقطعاً للمشاركة» وأرسله مع الرسالة.
-        </p>
-      )}
     </div>
   )
 }

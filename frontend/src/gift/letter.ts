@@ -20,6 +20,7 @@ export interface Letter {
   date: string // ISO day the letter was written
   seal?: string // the letter pressed into the wax
   recite?: boolean // false: the recipient reads, without the recitation
+  voice?: boolean // the sender's own voice comes as a file beside the link
 }
 
 const PREFIX = '#letter='
@@ -76,7 +77,8 @@ export async function readLetter(hash = location.hash): Promise<Letter | null> {
       fx: (Array.isArray(l.fx) ? l.fx : []).filter((k): k is Ambience => k === 'rain' || k === 'fire'),
       date: str(l.date, 10),
       seal: sealLetter(l.seal),
-      recite: l.recite !== false,
+      recite: l.recite !== false && l.voice !== true,
+      voice: l.voice === true,
     }
   } catch {
     return null

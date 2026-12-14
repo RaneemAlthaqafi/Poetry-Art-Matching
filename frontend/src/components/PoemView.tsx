@@ -263,7 +263,7 @@ function RecordBar({ voice, count, total, onGift }: { voice: ReturnType<typeof u
             </button>
           )}
           {voice.url && (
-            <a href={voice.url} download="القصيدة-بصوتي.webm" className="btn-ghost !py-1.5">
+            <a href={voice.url} download={`القصيدة-بصوتي.${voice.take?.blob.type.includes('mp4') ? 'm4a' : 'webm'}`} className="btn-ghost !py-1.5">
               <Download size={14} /> تنزيل
             </a>
           )}
