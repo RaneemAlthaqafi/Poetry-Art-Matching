@@ -121,6 +121,7 @@ class MatchIn(BaseModel):
     text: str | None = Field(None, max_length=6000)
     title: str | None = Field(None, max_length=300)
     exclude: list[str] = []
+    recent: list[str] = Field(default_factory=list, max_length=60)
 
 
 def _poem_text(verses: list[list[str]] | None, text: str | None) -> str:
@@ -138,9 +139,49 @@ def match(body: MatchIn):
         return {"withheld": True, "message": REVERENCE_MESSAGE}
     try:
         from .matching.engine import get_matcher
-        return get_matcher().match(text, exclude=set(body.exclude))
+        return get_matcher().match(text, exclude=set(body.exclude), recent=set(body.recent))
     except FileNotFoundError as e:
         raise HTTPException(503, {"code": "no_index", "message": str(e)})
+
+
+@app.get("/api/paintings/{painting_id}")
+def painting(painting_id: str):
+    """One painting by id, for a shared letter. Hidden paintings stay hidden."""
+    try:
+        from .matching.engine import Matcher, get_matcher
+        idx = get_matcher().index
+    except FileNotFoundError as e:
+        raise HTTPException(503, {"code": "no_index", "message": str(e)})
+    i = idx.by_id.get(painting_id)
+    if i is None or idx.hidden[i]:
+        raise HTTPException(404, {"code": "not_found", "message": "اللوحة غير موجودة"})
+    return Matcher._public(idx.paintings[i], 0.0)
+
+
+@app.get("/api/paintings/{painting_id}/image.jpg")
+def painting_image(painting_id: str):
+    """The painting's image from our own origin, so the gift video can draw it on a canvas
+    (Wikimedia's redirects carry no CORS header). Only the index's own URL is ever fetched."""
+    if not re.fullmatch(r"[\w-]{1,40}", painting_id):
+        raise HTTPException(404)
+    path = settings.cache_dir / "images" / f"{painting_id}.jpg"
+    if not path.exists():
+        from .matching.engine import get_matcher
+        idx = get_matcher().index
+        i = idx.by_id.get(painting_id)
+        if i is None or idx.hidden[i]:
+            raise HTTPException(404)
+        import httpx
+        url = idx.paintings[i].get("image")
+        try:
+            r = httpx.get(url, follow_redirects=True, timeout=20,
+                          headers={"User-Agent": settings.http_user_agent})
+            r.raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(502, {"code": "image_failed", "message": "تعذر جلب صورة اللوحة"})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(r.content)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
 # -- recitation ---------------------------------------------------------------------------------

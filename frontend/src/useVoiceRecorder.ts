@@ -14,6 +14,8 @@ export function useVoiceRecorder(verseIds: number[]) {
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
+  // the finished take, for the gift clip: the audio and when each verse starts in it
+  const [take, setTake] = useState<{ blob: Blob; marks: number[]; verses: number[] } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const startedAt = useRef(0)
@@ -54,6 +56,7 @@ export function useVoiceRecorder(verseIds: number[]) {
         if (old) URL.revokeObjectURL(old)
         return URL.createObjectURL(blob)
       })
+      setTake({ blob, marks: [...marks.current], verses: verseIds.slice(0, marks.current.length) })
       setState('recorded')
       setCurrent(null)
       cleanupStream()
@@ -122,6 +125,7 @@ export function useVoiceRecorder(verseIds: number[]) {
     audio.current?.pause()
     if (url) URL.revokeObjectURL(url)
     setUrl(null)
+    setTake(null)
     setCurrent(null)
     setState('idle')
   }, [url])
@@ -130,6 +134,7 @@ export function useVoiceRecorder(verseIds: number[]) {
     state,
     error,
     url,
+    take,
     elapsed,
     activeVerse: current === null ? null : verseIds[current] ?? null,
     position: current,

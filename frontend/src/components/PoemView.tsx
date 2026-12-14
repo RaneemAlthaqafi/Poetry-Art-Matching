@@ -1,4 +1,4 @@
-import { Check, Download, ExternalLink, Gauge, Loader2, Mic, Music, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
+import { Check, Download, ExternalLink, Gauge, Gift, Loader2, Mic, Music, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Poem, Recording } from '../api'
 import type { useRecitation } from '../useRecitation'
@@ -15,6 +15,7 @@ export function PoemView({
   onMode: setMode,
   selected,
   onSelect: setSelected,
+  onGift,
 }: {
   poem: Poem
   rec: Rec
@@ -23,6 +24,7 @@ export function PoemView({
   onMode: (m: Mode) => void
   selected: Set<number>
   onSelect: (s: Set<number>) => void
+  onGift?: () => void
 }) {
   const twoCol = poem.layout === 'hemistichs'
   const count = selected.size
@@ -78,7 +80,7 @@ export function PoemView({
       {mode === 'original' && recordings.length ? (
         <OriginalBar key={poem.id} recordings={recordings} />
       ) : mode === 'record' ? (
-        <RecordBar voice={voice} count={count} total={poem.verses.length} />
+        <RecordBar voice={voice} count={count} total={poem.verses.length} onGift={onGift} />
       ) : (
         <RecitationBar rec={rec} />
       )}
@@ -132,7 +134,7 @@ function OriginalBar({ recordings }: { recordings: Recording[] }) {
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
   const r = recordings[Math.min(i, recordings.length - 1)]
-  const who = (x: Recording) => (x.kind === 'poet' ? `بصوت ${x.performer}` : `غناء ${x.performer}`)
+  const who = (x: Recording) => ({ poet: `بصوت ${x.performer}`, sung: `غناء ${x.performer}`, recited: `إلقاء ${x.performer}` })[x.kind]
   const src = `https://www.youtube-nocookie.com/embed/${r.video}?autoplay=1&rel=0&start=${r.start ?? 0}`
   return (
     <div className="border-b border-line/60 px-6 py-3">
@@ -179,7 +181,7 @@ function OriginalBar({ recordings }: { recordings: Recording[] }) {
           </button>
           <div className="min-w-0 flex-1">
             <div className="text-sm text-paper">{who(r)}</div>
-            <div className="mt-0.5 text-xs text-muted">{r.kind === 'poet' ? 'تسجيل حقيقي للشاعر يلقي قصيدته' : 'القصيدة كما غُنّيت'}</div>
+            <div className="mt-0.5 text-xs text-muted">{{ poet: 'تسجيل حقيقي للشاعر يلقي قصيدته', sung: 'القصيدة كما غُنّيت', recited: 'إلقاء بصوت بشري' }[r.kind]}</div>
           </div>
           <a
             href={`https://www.youtube.com/watch?v=${r.video}`}
@@ -229,7 +231,7 @@ export function RecitationBar({ rec }: { rec: Rec }) {
   )
 }
 
-function RecordBar({ voice, count, total }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number }) {
+function RecordBar({ voice, count, total, onGift }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number; onGift?: () => void }) {
   const t = `${Math.floor(voice.elapsed / 60)}:${String(Math.floor(voice.elapsed % 60)).padStart(2, '0')}`
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-line/60 px-6 py-3">
@@ -255,6 +257,11 @@ function RecordBar({ voice, count, total }: { voice: ReturnType<typeof useVoiceR
             {voice.state === 'playing' ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
           </button>
           <div className="min-w-0 flex-1 text-sm text-paper-dim">إلقاؤك جاهز</div>
+          {onGift && (
+            <button onClick={onGift} className="btn-gold !px-4 !py-1.5 text-sm">
+              <Gift size={14} /> أهدِها
+            </button>
+          )}
           {voice.url && (
             <a href={voice.url} download="القصيدة-بصوتي.webm" className="btn-ghost !py-1.5">
               <Download size={14} /> تنزيل

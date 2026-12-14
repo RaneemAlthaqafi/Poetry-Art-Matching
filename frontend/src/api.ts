@@ -17,7 +17,7 @@ export interface Poem {
 
 /** A real recording: the poet reading the poem, or a singer performing it (YouTube embed). */
 export interface Recording {
-  kind: 'poet' | 'sung'
+  kind: 'poet' | 'sung' | 'recited'
   performer: string
   video: string
   start?: number
@@ -134,8 +134,9 @@ export const api = {
     req<{ poems: PoemSummary[]; meta: { total?: number; last_page?: number } }>(`/api/poets/${id}/poems?page=${page}`),
   poem: (id: number) => req<Poem>(`/api/poems/${id}`),
   random: (eraId?: number) => req<Poem>(`/api/poems/random${eraId ? `?era_id=${eraId}` : ''}`),
-  match: (verses: Verse[], exclude: string[] = [], title?: string) =>
-    req<MatchResult | Withheld>('/api/match', { method: 'POST', body: JSON.stringify({ verses, exclude, title }) }),
+  match: (verses: Verse[], exclude: string[] = [], title?: string, recent: string[] = []) =>
+    req<MatchResult | Withheld>('/api/match', { method: 'POST', body: JSON.stringify({ verses, exclude, title, recent }) }),
+  painting: (id: string) => req<Painting>(`/api/paintings/${encodeURIComponent(id)}`),
   recite: (verses: Verse[], speed?: number) =>
     req<Recitation>('/api/recite', { method: 'POST', body: JSON.stringify({ verses, speed }) }),
 }

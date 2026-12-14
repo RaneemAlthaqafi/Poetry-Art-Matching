@@ -22,6 +22,13 @@ function noiseBuffer(ctx: AudioContext, seconds = 3, brown = false) {
 export class AmbienceSound {
   private ctx: AudioContext | null = null
   private nodes = new Map<Ambience, { gain: GainNode; stop: () => void }>()
+  private out: AudioNode | null = null
+
+  /** By default it plays to the speakers; the gift video passes its own context and recording node. */
+  constructor(ctx?: AudioContext, out?: AudioNode) {
+    this.ctx = ctx ?? null
+    this.out = out ?? null
+  }
 
   private context() {
     if (!this.ctx) this.ctx = new AudioContext()
@@ -35,7 +42,7 @@ export class AmbienceSound {
     const out = ctx.createGain()
     out.gain.setValueAtTime(0, ctx.currentTime)
     out.gain.linearRampToValueAtTime(volume, ctx.currentTime + 1.5)
-    out.connect(ctx.destination)
+    out.connect(this.out ?? ctx.destination)
 
     const bed = ctx.createBufferSource()
     bed.buffer = noiseBuffer(ctx, 4, kind === 'fire')
@@ -119,37 +126,26 @@ export class AmbienceSound {
   }
 }
 
-/** Rain streaks and rising embers drawn on a canvas over the painting. */
-export function runParticles(canvas: HTMLCanvasElement, kinds: () => Set<Ambience>) {
-  const ctx = canvas.getContext('2d')!
-  let w = 0
-  let h = 0
-  const resize = () => {
-    w = canvas.width = canvas.clientWidth * devicePixelRatio
-    h = canvas.height = canvas.clientHeight * devicePixelRatio
-  }
-  resize()
-  window.addEventListener('resize', resize)
+/** Rain streaks and rising embers; `draw` paints one frame on any 2D context (screen or gift video). */
+export class Particles {
+  private rain: P[] = []
+  private embers: P[] = []
 
-  type P = { x: number; y: number; v: number; l: number; life: number; size: number }
-  const rain: P[] = []
-  const embers: P[] = []
-  let raf = 0
-  const frame = () => {
-    const active = kinds()
-    ctx.clearRect(0, 0, w, h)
+  draw(ctx: CanvasRenderingContext2D, w: number, h: number, active: Set<Ambience>, scale: number) {
+    const { rain, embers } = this
     if (active.has('rain')) {
       while (rain.length < 260) rain.push({ x: Math.random() * w, y: Math.random() * -h, v: 14 + Math.random() * 10, l: 14 + Math.random() * 18, life: 0, size: 1 })
     }
+    ctx.save()
     ctx.strokeStyle = 'rgba(200, 215, 235, 0.35)'
-    ctx.lineWidth = 1 * devicePixelRatio
+    ctx.lineWidth = 1 * scale
     ctx.beginPath()
     for (let i = rain.length - 1; i >= 0; i--) {
       const p = rain[i]
-      p.y += p.v * devicePixelRatio
-      p.x -= 1.5 * devicePixelRatio
+      p.y += p.v * scale
+      p.x -= 1.5 * scale
       ctx.moveTo(p.x, p.y)
-      ctx.lineTo(p.x + 2 * devicePixelRatio, p.y - p.l * devicePixelRatio)
+      ctx.lineTo(p.x + 2 * scale, p.y - p.l * scale)
       if (p.y > h) {
         if (active.has('rain')) {
           p.y = Math.random() * -60
@@ -170,15 +166,36 @@ export function runParticles(canvas: HTMLCanvasElement, kinds: () => Set<Ambienc
     }
     for (let i = embers.length - 1; i >= 0; i--) {
       const p = embers[i]
-      p.y -= p.v * devicePixelRatio
-      p.x += Math.sin(p.y / 40) * 0.6 * devicePixelRatio
+      p.y -= p.v * scale
+      p.x += Math.sin(p.y / 40) * 0.6 * scale
       p.life -= 0.004
       ctx.fillStyle = `rgba(255, ${150 + Math.floor(Math.random() * 60)}, 60, ${Math.max(0, p.life)})`
       ctx.beginPath()
-      ctx.arc(p.x, p.y, p.size * devicePixelRatio, 0, Math.PI * 2)
+      ctx.arc(p.x, p.y, p.size * scale, 0, Math.PI * 2)
       ctx.fill()
       if (p.life <= 0 || p.y < h * 0.15) embers.splice(i, 1)
     }
+    ctx.restore()
+  }
+}
+type P = { x: number; y: number; v: number; l: number; life: number; size: number }
+
+/** Rain and embers over the painting in the immersive view. */
+export function runParticles(canvas: HTMLCanvasElement, kinds: () => Set<Ambience>) {
+  const ctx = canvas.getContext('2d')!
+  let w = 0
+  let h = 0
+  const resize = () => {
+    w = canvas.width = canvas.clientWidth * devicePixelRatio
+    h = canvas.height = canvas.clientHeight * devicePixelRatio
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const field = new Particles()
+  let raf = 0
+  const frame = () => {
+    ctx.clearRect(0, 0, w, h)
+    field.draw(ctx, w, h, kinds(), devicePixelRatio)
     raf = requestAnimationFrame(frame)
   }
   raf = requestAnimationFrame(frame)

@@ -2,6 +2,7 @@ import { BookOpen, ChevronDown, Loader2, Palette, Wand2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
+import { GiftDialog } from './components/GiftDialog'
 import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
 import { PoemPicker } from './components/PoemPicker'
@@ -20,6 +21,7 @@ export default function App() {
   const [matching, setMatching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [immersive, setImmersive] = useState(false)
+  const [gift, setGift] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(true)
   const rec = useRecitation(poem?.verses ?? null)
   // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
@@ -65,7 +67,7 @@ export default function App() {
     setMatching(true)
     setError(null)
     try {
-      const r = await api.match(p.verses, exclude, p.title)
+      const r = await api.match(p.verses, exclude, p.title, recentPaintings())
       if ('withheld' in r) {
         setWithheld(r.message)
         return
@@ -73,6 +75,7 @@ export default function App() {
       setResult(r)
       setPainting(r.painting)
       setSeen([...exclude, r.painting.id])
+      rememberPainting(r.painting.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذّرت المطابقة')
     } finally {
@@ -116,7 +119,7 @@ export default function App() {
           ) : (
             <PoemPicker library={!!status?.library} onPick={pick} />
           )}
-          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} />}
+          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} onGift={painting && !withheld ? () => setGift(true) : undefined} />}
         </section>
 
         <section ref={stage} className={`scroll-mt-4 lg:sticky lg:top-6 lg:self-start ${poem ? 'max-lg:order-first' : ''}`}>
@@ -140,6 +143,7 @@ export default function App() {
                   onSelect={setPainting}
                   onAnother={() => match(poem, seen)}
                   onImmersive={() => setImmersive(true)}
+                  onGift={() => setGift(true)}
                   busy={matching}
                 />
               </motion.div>
@@ -164,6 +168,16 @@ export default function App() {
         {immersive && poem && painting && !withheld && (
           <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} />
         )}
+        {gift && poem && painting && !withheld && (
+          <GiftDialog
+            poem={poem}
+            painting={painting}
+            verseIds={verseIds}
+            take={mode === 'record' ? voice.take : null}
+            speed={rec.speed}
+            onClose={() => setGift(false)}
+          />
+        )}
       </AnimatePresence>
 
       <footer className="mt-14 text-center text-xs leading-6 text-muted">
@@ -179,6 +193,23 @@ export default function App() {
       </footer>
     </div>
   )
+}
+
+// the paintings this visitor was shown lately (this browser only), so new poems favour new paintings
+const RECENT_KEY = 'recent-paintings'
+function recentPaintings(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+  } catch {
+    return []
+  }
+}
+function rememberPainting(id: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentPaintings().filter((x) => x !== id)].slice(0, 40)))
+  } catch {
+    /* private mode: no memory, no harm */
+  }
 }
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0.35 } }

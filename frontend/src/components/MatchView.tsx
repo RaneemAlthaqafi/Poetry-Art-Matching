@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronDown, ExternalLink, Gift, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import type { MatchResult, Painting, Reading } from '../api'
@@ -9,6 +9,7 @@ export function MatchView({
   onSelect,
   onAnother,
   onImmersive,
+  onGift,
   busy,
 }: {
   result: MatchResult
@@ -16,6 +17,7 @@ export function MatchView({
   onSelect: (p: Painting) => void
   onAnother: () => void
   onImmersive: () => void
+  onGift: () => void
   busy: boolean
 }) {
   const all = [result.painting, ...result.alternatives]
@@ -74,9 +76,14 @@ export function MatchView({
           <ReadingChips reading={painting.reading} />
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button onClick={onImmersive} className="btn-ghost !py-1.5 text-xs">
-              <Maximize2 size={13} /> عرض غامر مع الإلقاء
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={onImmersive} className="btn-ghost !py-1.5 text-xs">
+                <Maximize2 size={13} /> عرض غامر مع الإلقاء
+              </button>
+              <button onClick={onGift} className="btn-ghost !py-1.5 text-xs">
+                <Gift size={13} /> أهدِها
+              </button>
+            </div>
             <button onClick={onAnother} disabled={busy} className="btn-ghost !py-1.5 text-xs">
               <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> ابحث عن لوحة أخرى
             </button>
