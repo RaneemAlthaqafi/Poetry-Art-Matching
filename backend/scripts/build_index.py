@@ -48,12 +48,30 @@ def embed_paintings(paintings: list[dict]) -> np.ndarray:
     written for it, and the Arabic poems it suits (motifs). A missing view repeats the reading."""
     views = [[f"{reading_to_text(p['reading'])}\nTitle: {p['title']} — {p['artist']}",
               poetic_text(p["reading"]), motifs_text(p["reading"])] for p in paintings]
-    flat = [t for v in views for t in v if t]
-    vecs = iter(embedder.embed_documents(flat))
+    # reuse the vectors of an earlier index for paintings whose texts have not changed
+    s = get_settings()
+    known: dict[tuple, np.ndarray] = {}
+    try:
+        old = json.loads((s.index_dir / "paintings.json").read_text("utf-8"))
+        old_vecs = np.load(s.index_dir / "embeddings.npy")
+        if old_vecs.ndim == 3:
+            for p, v in zip(old, old_vecs):
+                if p.get("reading"):
+                    known[(p["id"], json.dumps(p["reading"], sort_keys=True, ensure_ascii=False))] = v
+    except (OSError, ValueError):
+        pass
+    keys = [(p["id"], json.dumps(p["reading"], sort_keys=True, ensure_ascii=False)) for p in paintings]
+    new = [i for i, k in enumerate(keys) if k not in known]
+    log.info("embedding %d paintings, reusing %d", len(new), len(paintings) - len(new))
+    flat = [t for i in new for t in views[i] if t]
+    vecs = iter(embedder.embed_documents(flat)) if flat else iter(())
     out = []
-    for v in views:
+    for i, v in enumerate(views):
+        if keys[i] in known:
+            out.append(known[keys[i]])
+            continue
         row = [next(vecs) if t else None for t in v]
-        out.append([x if x is not None else row[0] for x in row])
+        out.append(np.asarray([x if x is not None else row[0] for x in row]))
     return np.asarray(out, dtype=np.float32)
 
 
@@ -64,6 +82,7 @@ def main():
     ap.add_argument("--no-vlm", action="store_true", help="metadata readings only (free, weaker)")
     ap.add_argument("--refetch", action="store_true", help="download the painting list again")
     ap.add_argument("--readings-only", action="store_true", help="read the paintings, skip the embeddings")
+    ap.add_argument("--cached-only", action="store_true", help="index only the paintings already read, no VLM calls")
     args = ap.parse_args()
     s = get_settings()
 
@@ -76,7 +95,7 @@ def main():
         raw_path.write_text(json.dumps(paintings, ensure_ascii=False), "utf-8")
     log.info("%d paintings", len(paintings))
 
-    use_vlm = s.llm_enabled and not args.no_vlm
+    use_vlm = s.llm_enabled and not args.no_vlm and not args.cached_only
     cache_path = s.cache_dir / READINGS_FILE
     readings: dict[str, dict] = {}
     if cache_path.exists():
@@ -108,6 +127,9 @@ def main():
         log.info("readings: %d/%d", sum(1 for p in paintings if p["id"] in readings), len(paintings))
         return
 
+    if args.cached_only:
+        paintings = [p for p in paintings if p["id"] in readings]
+        log.info("indexing the %d paintings already read", len(paintings))
     for p in paintings:
         p["reading"] = readings.get(p["id"]) or metadata_reading(p)
     vecs = embed_paintings(paintings)

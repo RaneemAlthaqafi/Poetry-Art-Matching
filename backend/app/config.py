@@ -34,10 +34,12 @@ class Settings(BaseSettings):
     retrieve_k: int = 24          # candidates from vector search
     rerank_k: int = 6             # candidates shown to the VLM for the final choice
     # weights of the painting's three views (reading, Arabic verses, motifs) against the poem
-    view_weights: list[float] = [0.3, 0.4, 0.3]
+    view_weights: list[float] = [0.7, 0.3, 0.0]
+    reading_weight: float = 0.5
     # Live LLM steps. Off by default: free quotas run out under load, and the local match does not
     # need them. When on, they fail fast on a quota error and the local result is used.
-    use_poem_reading: bool = False  # LLM rewrites the poem as a visual reading before embedding
+    use_poem_reading: bool = True   # LLM rewrites the poem as a visual reading (cached, falls back to local)
+    poem_reading_timeout: float = 6.0
     use_vlm_rerank: bool = False    # VLM looks at the top candidates and picks the best fit
 
     # --- poetry library ----------------------------------------------------------------------------

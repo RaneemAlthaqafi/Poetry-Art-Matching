@@ -17,6 +17,8 @@ import logging
 import re
 import threading
 
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from ..config import get_settings
@@ -24,6 +26,8 @@ from ..llm import chat_json
 from . import embedder
 from .prompts import RERANK_SYSTEM, reading_to_text
 from .readings import poem_reading
+
+_READER = ThreadPoolExecutor(4, thread_name_prefix="poem-reading")
 
 log = logging.getLogger(__name__)
 
@@ -65,10 +69,13 @@ class Matcher:
     def read_poem(self, text: str) -> dict | None:
         if not (self.s.llm_enabled and self.s.use_poem_reading):
             return None
+        # the user never waits long: past the timeout the call keeps running in the background and
+        # caches its reading on disk, so the next visitor to this poem gets the better match
+        fut = _READER.submit(poem_reading, text, True)
         try:
-            return poem_reading(text, fail_fast=True)
-        except Exception as e:  # noqa: BLE001 - any LLM failure falls back to the raw poem
-            log.warning("poem reading failed, using raw poem: %s", e)
+            return fut.result(timeout=self.s.poem_reading_timeout)
+        except Exception as e:  # noqa: BLE001 - timeout or any LLM failure falls back to the raw poem
+            log.warning("poem reading unavailable, using raw poem: %s", e or type(e).__name__)
             return None
 
     # -- step 2 ---------------------------------------------------------------------------------
@@ -83,7 +90,8 @@ class Matcher:
             scores = (V @ q) @ (w / w.sum())
         if reading:
             rq = embedder.embed_query(reading_to_text(reading))
-            scores = 0.5 * scores + 0.5 * ((V[:, 0] if V.ndim == 3 else V) @ rq)
+            a = self.s.reading_weight
+            scores = (1 - a) * scores + a * ((V[:, 0] if V.ndim == 3 else V) @ rq)
             want_themes = _tags(reading, "themes")
             want_feel = _tags(reading, "mood", "emotions")
             want_sym = _tags(reading, "symbols")

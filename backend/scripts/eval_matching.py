@@ -15,6 +15,7 @@ Methods:
 from __future__ import annotations
 
 import argparse
+import time
 import io
 import json
 import logging
@@ -76,6 +77,17 @@ class Picker:
 
     def new(self, text):
         return self.top(self.m.scores(text))
+
+    def _with_reading(self, text, a):
+        reading = poem_reading(text)                      # cached on disk from the old run
+        self.m.s.reading_weight = a
+        return self.top(self.m.scores(text, reading))
+
+    def hybrid(self, text):
+        return self._with_reading(text, 0.5)
+
+    def readvec(self, text):
+        return self._with_reading(text, 1.0)
 
     def old(self, text):
         reading = poem_reading(text)
@@ -157,11 +169,24 @@ def main():
         if m in state["picks"] and len(state["picks"][m]) == len(state["poems"]):
             continue
         fn = getattr(picker, m)
+
+        def pick(poem, fn=fn):
+            for attempt in range(3):
+                t0 = time.perf_counter()
+                try:
+                    i = fn(poem["text"])
+                    return picker.paintings[i]["id"], time.perf_counter() - t0
+                except Exception as e:  # noqa: BLE001 - a failed call leaves the poem out of this pair
+                    log.warning("%s pick failed (attempt %d): %s", m, attempt + 1, e)
+            return None, None
+
         with ThreadPoolExecutor(4 if m == "old" else 1) as pool:
-            idx = list(pool.map(lambda p: fn(p["text"]), state["poems"]))
-        state["picks"][m] = [picker.paintings[i]["id"] for i in idx]
+            res = list(pool.map(pick, state["poems"]))
+        state["picks"][m] = [r[0] for r in res]
+        times = sorted(t for _, t in res if t is not None)
+        state.setdefault("latency", {})[m] = round(times[len(times) // 2], 2) if times else None
         picks_path.write_text(json.dumps(state, ensure_ascii=False), "utf-8")
-        log.info("picked with %s", m)
+        log.info("picked with %s, median %.2fs", m, state["latency"][m] or -1)
 
     by_id = {p["id"]: p for p in picker.paintings}
     rng = random.Random(args.seed)
@@ -171,6 +196,9 @@ def main():
         jobs = []
         for n, poem in enumerate(state["poems"]):
             px, py = state["picks"][x][n], state["picks"][y][n]
+            if px is None or py is None:
+                jobs.append((poem, "error", None, False))
+                continue
             if px == py:
                 jobs.append((poem, None, None, False))
                 continue
@@ -179,6 +207,8 @@ def main():
 
         def run(job):
             poem, a, b, swap = job
+            if a == "error":
+                return "error"
             if a is None:
                 return "same"
             try:
@@ -194,6 +224,7 @@ def main():
         decided = tally["x"] + tally["y"]
         report[pair] = {**tally, f"{x}_win_rate": round(tally["x"] / decided, 3) if decided else None}
         log.info("%s: %s", pair, report[pair])
+    report["median_seconds"] = state.get("latency", {})
     (out_dir / f"{args.name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=1))
 
