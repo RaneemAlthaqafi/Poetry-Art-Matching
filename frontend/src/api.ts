@@ -2,12 +2,13 @@ export type Verse = string[] // [صدر, عجز] or [line]
 
 export interface Poem {
   id: number | string
-  source: 'aldiwan' | 'sample' | 'custom'
+  source: 'library' | 'sample' | 'custom'
   title: string
   poet: string
   era: string
   meter?: string | null
   rhyme?: string | null
+  theme?: string | null
   layout: 'hemistichs' | 'lines' | 'stanzas'
   verses: Verse[]
   attribution?: { text: string; url: string } | null
@@ -75,7 +76,7 @@ export interface Segment { verse: number; part: number; start: number; end: numb
 export interface Recitation { audio_url: string; segments: Segment[] }
 
 export interface Status {
-  aldiwan: boolean
+  library: { poems: number; poets: number } | null
   llm: boolean
   vlm_model: string
   embed_model: string

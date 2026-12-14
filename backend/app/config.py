@@ -36,10 +36,9 @@ class Settings(BaseSettings):
     use_poem_reading: bool = True  # LLM rewrites the poem as a visual reading before embedding
     use_vlm_rerank: bool = True    # VLM looks at the top candidates and picks the best fit
 
-    # --- poetry source ---------------------------------------------------------------------------
-    # Official API: create a key at https://developers.aldiwan.net (free plan: 10 full poems/day)
-    aldiwan_api_url: str = "https://api.aldiwan.net/v1"
-    aldiwan_api_key: str = ""
+    # --- poetry library ----------------------------------------------------------------------------
+    # Built once by `python -m app.poetry.build_library` from the Ashaar dataset (local, no quotas).
+    library_file: str = "library.db"
     http_user_agent: str = "PoetryArtMatching/2.0 (+https://github.com/RaneemAlthaqafi/Poetry-Art-Matching)"
 
     # --- TTS -------------------------------------------------------------------------------------
@@ -53,6 +52,10 @@ class Settings(BaseSettings):
     @property
     def llm_enabled(self) -> bool:
         return bool(self.llm_api_key)
+
+    @property
+    def library_path(self) -> Path:
+        return self.data_dir / self.library_file
 
     @property
     def index_dir(self) -> Path:

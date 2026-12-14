@@ -107,9 +107,9 @@ export function PoemView({
 
       {poem.attribution && (
         <footer className="flex items-center justify-between gap-3 border-t border-line/60 px-6 py-3 text-xs text-muted">
-          <span>{poem.attribution.text}</span>
+          <span>المصدر: {poem.attribution.text}</span>
           <a href={poem.attribution.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-gold/80 hover:text-gold">
-            القصيدة في الديوان <ExternalLink size={12} />
+            صفحة القصيدة الأصلية <ExternalLink size={12} />
           </a>
         </footer>
       )}

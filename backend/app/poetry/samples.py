@@ -1,4 +1,4 @@
-"""A few classical (public-domain) poems so the app works before an Aldiwan API key is set."""
+"""A few classical (public-domain) poems so the app works before the poetry library is built."""
 
 SAMPLES = [
     {

@@ -5,7 +5,7 @@ the pieces are joined with short pauses: a breath between the two halves of a ve
 between verses. The start and end of every piece is returned so the page can highlight the verse
 being recited.
 
-Poems from Aldiwan are often fully vowelled. Such text is passed to the phonemizer as is, because
+Classical poems in the library are often fully vowelled. Such text is passed to the phonemizer as is, because
 the CATT diacritizer is weakest on classical poetry; unvowelled text goes through CATT.
 """
 from __future__ import annotations

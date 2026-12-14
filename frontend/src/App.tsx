@@ -74,12 +74,12 @@ export default function App() {
             <h1 className="font-poem text-3xl leading-none text-paper">
               قصيدة <span className="text-gold">و</span>لوحة
             </h1>
-            <p className="mt-1 text-xs text-muted">الشعر العربي من الديوان يلتقي بروائع الفن العالمي، ويُلقى بصوت</p>
+            <p className="mt-1 text-xs text-muted">الشعر العربي يلتقي بروائع الفن العالمي، ويُلقى بصوت</p>
           </div>
         </div>
         {status && (
           <div className="flex flex-wrap gap-2 text-xs">
-            <StatusDot ok={status.aldiwan} label="الديوان" />
+            <StatusDot ok={!!status.library} label={status.library ? `${status.library.poems.toLocaleString('ar')} قصيدة` : 'لا مكتبة'} />
             <StatusDot ok={status.llm} label={status.llm ? status.vlm_model : 'بدون VLM'} />
             <StatusDot ok={!!status.index} label={status.index ? `${status.index.paintings} لوحة` : 'لا فهرس'} />
           </div>
@@ -99,7 +99,7 @@ export default function App() {
               <ChevronDown size={16} />
             </button>
           ) : (
-            <PoemPicker aldiwan={!!status?.aldiwan} onPick={pick} />
+            <PoemPicker library={!!status?.library} onPick={pick} />
           )}
           {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} />}
         </section>
@@ -148,10 +148,11 @@ export default function App() {
       </AnimatePresence>
 
       <footer className="mt-14 text-center text-xs leading-6 text-muted">
-        القصائد عبر واجهة{' '}
-        <a href="https://www.aldiwan.net" className="text-paper-dim hover:text-gold" target="_blank">
-          الديوان
+        القصائد من مجموعة{' '}
+        <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
+          أشعار
         </a>{' '}
+        (للشعراء الذين مضى على وفاتهم أكثر من خمسين عاماً)
         · اللوحات من{' '}
         <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
           ويكيميديا كومنز

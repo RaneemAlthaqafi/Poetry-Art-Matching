@@ -12,3 +12,4 @@ onnxruntime>=1.18       # tiny-voca-arabic TTS
 catt-tashkeel>=1.0.2    # diacritizer used by the TTS front end for unvowelled text
 soundfile>=0.12
 huggingface-hub>=0.24
+pyarrow>=15             # reads the Ashaar dataset when building the poetry library

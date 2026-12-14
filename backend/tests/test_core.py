@@ -5,24 +5,58 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.llm import _extract_json  # noqa: E402
 from app.matching.prompts import reading_to_text  # noqa: E402
-from app.poetry.aldiwan import normalize_poem, split_verses  # noqa: E402
+from app.poetry.arabic import normalize  # noqa: E402
+from app.poetry.build_library import _death_year, _verses, build, pack, unpack  # noqa: E402
+from app.poetry.library import Library  # noqa: E402
 from app.tts.recitation import diacritic_ratio  # noqa: E402
 
 
-def test_split_hemistichs_pairs_lines():
-    text = "صدر أول\nعجز أول\n\nصدر ثان\nعجز ثان\n"
-    assert split_verses(text, "hemistichs") == [["صدر أول", "عجز أول"], ["صدر ثان", "عجز ثان"]]
+def test_normalize_folds_diacritics_and_letter_forms():
+    assert normalize("أَضحى التَنائي بَديلاً") == normalize("اضحي التنائي بديلا") == "اضحي التناءي بديلا"
 
 
-def test_split_free_verse_keeps_lines():
-    assert split_verses("سطر\n\nسطر آخر", "lines") == [["سطر"], ["سطر آخر"]]
+def test_verses_pair_hemistichs_and_keep_free_lines():
+    assert _verses(["صدر", "عجز", "صدر ثان", "عجز ثان"], False) == ("hemistichs", [["صدر", "عجز"], ["صدر ثان", "عجز ثان"]])
+    assert _verses(["سطر", " ", "سطر آخر"], True) == ("lines", [["سطر"], ["سطر آخر"]])
+    assert unpack(pack([["أ", "ب"]])) == [["أ", "ب"]]
 
 
-def test_normalize_poem_keeps_attribution():
-    p = normalize_poem({"id": 7, "title": "ت", "poet": {"id": 1, "name": "ش"}, "era": {"id": 2, "name": "ع"},
-                        "meter": "الطويل", "rhyme": "ل", "display_layout": "hemistichs", "text": "أ\nب",
-                        "attribution": {"required": True, "text": "المصدر: الديوان", "url": "https://www.aldiwan.net/poem7.html"}})
-    assert p["verses"] == [["أ", "ب"]] and p["attribution"]["url"].endswith("poem7.html")
+def test_death_year_only_when_certain():
+    assert _death_year("رفعت الصليبي", "رفعت الصليبي 1335 - 1372 هـ / 1916 - 1952 م ولد في السلط") == 1952
+    assert _death_year("أحمد شوقي", "أشهر شعراء العصر الأخير") == 1932           # from the curated list
+    late = "ولد بدمياط سنة 1908م، " + "وعمل في القاهرة " * 10 + "ثم انضم لجماعة أبولو (1932- 1934)"
+    assert _death_year("حسن كامل الصيرفي", late) is None                         # a span that dates something else
+    assert _death_year("فاروق جويدة", "فاروق جويدة (10 فبراير 1946 - ) شاعر مصري") is None
+    assert _death_year("س", "شاعر معاصر (1900 - 1950)") is None
+
+
+def test_library_build_and_search(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    rows = [
+        {"poem title": "الخيل والليل", "poem meter": "بحر البسيط", "poem theme": "قصيدة فخر",
+         "poem verses": ["الخَيلُ وَاللَيلُ وَالبَيداءُ تَعرِفُني", "وَالسَيفُ وَالرُمحُ وَالقِرطاسُ وَالقَلَمُ"] * 2,
+         "poem url": "https://www.aldiwan.net/poem1.html", "poet name": "المتنبي", "poet description": None,
+         "poet era": "العصر العباسي"},
+        {"poem title": None, "poem meter": "الطويل", "poem theme": None,                     # same poem, other site
+         "poem verses": ["الخيل والليل والبيداء تعرفني", "والسيف والرمح والقرطاس والقلم"] * 2,
+         "poem url": "https://poetry.dctabudhabi.ae/#/poem/1", "poet name": "المتنبي", "poet description": None,
+         "poet era": None},
+        {"poem title": "حديث", "poem meter": "الكامل", "poem theme": None, "poem verses": ["شطر حديث جدا هنا", "وعجز حديث آخر"],
+         "poem url": "", "poet name": "شاعر حي", "poet description": "شاعر معاصر", "poet era": "العصر الحديث"},
+    ]
+    pq.write_table(pa.Table.from_pylist(rows), tmp_path / "a.parquet")
+    out = tmp_path / "lib.db"
+    stats = build([str(tmp_path / "a.parquet")], out)
+    assert stats["poems"] == 1 and stats["duplicates"] == 1 and stats["skipped_rights"] == 1
+    lib = Library(out)
+    hit = lib.search("والليل والبيداء", "verses")["poems"]
+    assert [p["poet"] for p in hit] == ["المتنبي"] and "البيداء" in normalize(hit[0]["excerpt"])
+    poem = lib.poem(hit[0]["id"])
+    assert poem["meter"] == "البسيط" and poem["era"] == "العصر العباسي" and len(poem["verses"]) == 2
+    assert poem["attribution"]["text"] == "الديوان"
+    assert lib.search("المتنبي")["poets"][0]["name"] == "المتنبي"
+    assert lib.random_poem()["id"] == poem["id"] or lib.random_poem() is not None
 
 
 def test_extract_json_from_fenced_answer():

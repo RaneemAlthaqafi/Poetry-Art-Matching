@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .config import get_settings
-from .poetry.aldiwan import AldiwanError, get_aldiwan, normalize_summary
+from .poetry.library import get_library
 from .poetry.samples import SAMPLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -49,11 +49,11 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_me
                    allow_headers=["*"])
 
 
-def _aldiwan_call(fn, *args, **kwargs):
-    try:
-        return fn(*args, **kwargs)
-    except AldiwanError as e:
-        raise HTTPException(e.status if e.status < 500 else 502, {"code": e.code, "message": e.message})
+def _lib():
+    lib = get_library()
+    if not lib.available:
+        raise HTTPException(503, {"code": "no_library", "message": "مكتبة الشعر غير مبنية بعد"})
+    return lib
 
 
 # -- status -------------------------------------------------------------------------------------
@@ -65,11 +65,12 @@ def status():
         index = {"paintings": len(m.index), "vlm_readings": m.index.vlm_readings}
     except FileNotFoundError:
         index = None
-    return {"aldiwan": get_aldiwan().enabled, "llm": settings.llm_enabled, "vlm_model": settings.vlm_model, "live_model": settings.rerank_model,
+    lib = get_library()
+    return {"library": lib.stats() if lib.available else None, "llm": settings.llm_enabled, "vlm_model": settings.vlm_model, "live_model": settings.rerank_model,
             "embed_model": settings.embed_model, "index": index}
 
 
-# -- poems (Aldiwan) ----------------------------------------------------------------------------
+# -- poems (local library) ----------------------------------------------------------------------
 @app.get("/api/samples")
 def samples():
     return SAMPLES
@@ -77,42 +78,38 @@ def samples():
 
 @app.get("/api/eras")
 def eras():
-    return _aldiwan_call(get_aldiwan().eras)
+    return _lib().eras()
 
 
 @app.get("/api/meters")
 def meters():
-    return _aldiwan_call(get_aldiwan().meters)
+    return _lib().meters()
 
 
 @app.get("/api/poems/search")
 def search(q: str = Query(min_length=2, max_length=100), where: str = Query("all", pattern="^(titles|verses|all)$")):
-    data = _aldiwan_call(get_aldiwan().search, q, where)["data"]
-    return {"poems": [normalize_summary(p) for p in data.get("poems", [])],
-            "poets": [{"id": p["id"], "name": p["name"], "era": (p.get("era") or {}).get("name") or ""}
-                      for p in data.get("poets", [])]}
+    return _lib().search(q, where)
 
 
 @app.get("/api/poets/{poet_id}/poems")
 def poet_poems(poet_id: int, page: int = Query(1, ge=1, le=1000)):
-    d = _aldiwan_call(get_aldiwan().poet_poems, poet_id, page)
-    return {"poems": [normalize_summary(p) for p in d["data"]], "meta": d.get("meta", {})}
+    return _lib().poet_poems(poet_id, page)
 
 
 @app.get("/api/poems/random")
 def random_poem(era_id: int | None = None, meter: str | None = None):
-    summary = _aldiwan_call(get_aldiwan().random_poem_summary, era_id, meter)
-    return _aldiwan_call(get_aldiwan().poem, summary["id"])
+    poem = _lib().random_poem(era_id, meter)
+    if poem is None:
+        raise HTTPException(404, {"code": "not_found", "message": "لا توجد قصيدة بهذه الشروط"})
+    return poem
 
 
 @app.get("/api/poems/{poem_id}")
 def poem(poem_id: int):
-    return _aldiwan_call(get_aldiwan().poem, poem_id)
-
-
-@app.get("/api/quota")
-def quota():
-    return get_aldiwan().last_quota
+    p = _lib().poem(poem_id)
+    if p is None:
+        raise HTTPException(404, {"code": "not_found", "message": "القصيدة غير موجودة"})
+    return p
 
 
 # -- matching -----------------------------------------------------------------------------------

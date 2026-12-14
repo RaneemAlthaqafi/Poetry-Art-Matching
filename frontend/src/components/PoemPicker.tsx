@@ -4,12 +4,12 @@ import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api
 
 type Tab = 'diwan' | 'samples' | 'write'
 
-export function PoemPicker({ aldiwan, onPick }: { aldiwan: boolean; onPick: (p: Poem) => void }) {
-  const [tab, setTab] = useState<Tab>(aldiwan ? 'diwan' : 'samples')
-  useEffect(() => setTab(aldiwan ? 'diwan' : 'samples'), [aldiwan])
+export function PoemPicker({ library, onPick }: { library: boolean; onPick: (p: Poem) => void }) {
+  const [tab, setTab] = useState<Tab>(library ? 'diwan' : 'samples')
+  useEffect(() => setTab(library ? 'diwan' : 'samples'), [library])
 
   const tabs: { id: Tab; label: string; icon: typeof Search }[] = [
-    { id: 'diwan', label: 'الديوان', icon: BookOpen },
+    { id: 'diwan', label: 'المكتبة', icon: BookOpen },
     { id: 'samples', label: 'مختارات', icon: Feather },
     { id: 'write', label: 'قصيدتك', icon: PenLine },
   ]
@@ -30,7 +30,7 @@ export function PoemPicker({ aldiwan, onPick }: { aldiwan: boolean; onPick: (p: 
           </button>
         ))}
       </div>
-      {tab === 'diwan' && <DiwanTab enabled={aldiwan} onPick={onPick} />}
+      {tab === 'diwan' && <DiwanTab enabled={library} onPick={onPick} />}
       {tab === 'samples' && <SamplesTab onPick={onPick} />}
       {tab === 'write' && <WriteTab onPick={onPick} />}
     </div>
@@ -55,12 +55,9 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
   if (!enabled)
     return (
       <p className="text-sm leading-7 text-paper-dim">
-        لربط البحث بالديوان أضف مفتاح <span className="font-mono text-gold">ALDIWAN_API_KEY</span> في ملف
-        <span className="font-mono"> backend/.env</span> (المفتاح المجاني من{' '}
-        <a className="text-gold underline" href="https://developers.aldiwan.net" target="_blank">
-          بوابة مطوري الديوان
-        </a>
-        ). حتى ذلك الحين جرّب المختارات أو اكتب قصيدتك.
+        مكتبة الشعر لم تُبنَ بعد على الخادم. شغّل{' '}
+        <span className="font-mono text-gold">python -m app.poetry.build_library</span> داخل مجلد backend، وحتى
+        ذلك الحين جرّب المختارات أو اكتب قصيدتك.
       </p>
     )
 
@@ -70,7 +67,7 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
     try {
       await fn()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّر الاتصال بالديوان')
+      setError(e instanceof Error ? e.message : 'تعذّر الاتصال بمكتبة الشعر')
     } finally {
       setBusy(null)
     }

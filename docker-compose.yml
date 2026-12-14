@@ -1,0 +1,22 @@
+# docker compose up --build   ->   http://localhost:8080
+services:
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      WORKERS: "2"
+    volumes:
+      - ./backend/data/index:/app/data/index:ro   # the painting index (scripts/build_index.py)
+      - cache:/app/data/cache                      # recitation audio and image cache
+      - models:/app/data/hf                        # embedding and TTS models, downloaded once
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+volumes:
+  cache:
+  models:

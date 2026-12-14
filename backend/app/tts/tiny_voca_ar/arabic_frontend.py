@@ -209,7 +209,7 @@ def word_phones(word, first_in_phrase, last_in_phrase, verse_end=None):
             if not prev_v or prev_v in VOWELS:
                 if SUKUN not in m and not m and prev_v not in VOWELS:
                     out.append((longv[1], False)); i += 1; continue
-            # partly vowelled poetry (as on Aldiwan) often leaves out the short vowel before a long one:
+            # partly vowelled poetry (common in online collections) often leaves out the short vowel before a long one:
             # سُدولَهُ, الهُمومِ, لِيَبتَلي. A bare consonant + bare و/ي that is not followed by alif is a long vowel.
             # Not after the article's lām (اليوم) and not before alif (أنواع), where و/ي are consonants.
             prev_l = L[i - 1] if i else None
