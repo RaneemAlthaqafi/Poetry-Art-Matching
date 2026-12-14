@@ -28,11 +28,10 @@ export function PoemView({
   const count = selected.size
 
   const recordings = poem.recordings ?? []
-  const originalLabel = recordings.some((r) => r.kind === 'poet') ? 'بصوت الشاعر' : 'مغنّاة'
   const tabs = [
     ['listen', 'استمع للإلقاء', Volume2],
     ['record', 'ألقِها بصوتك', Mic],
-    ...(recordings.length ? [['original', originalLabel, Music] as const] : []),
+    ...(recordings.length ? [['original', 'من الأرشيف', Music] as const] : []),
   ] as const
 
   const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
