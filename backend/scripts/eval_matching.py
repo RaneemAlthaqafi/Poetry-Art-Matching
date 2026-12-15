@@ -89,6 +89,43 @@ class Picker:
     def readvec(self, text):
         return self._with_reading(text, 1.0)
 
+    # -- hub correction variants (scripts/hubness.py) ----------------------------------------
+    def _hubbed(self, text, lam, clip):
+        reading = poem_reading(text)
+        self.m.s.reading_weight = 0.5
+        hub = self.m.index.hub
+        if clip:
+            hub = np.maximum(hub, 0)                      # lower the hubs only; never lift the rest
+        return self.top(self.m.scores(text, reading) - lam * hub)
+
+    def _tagged(self, text, weight, cap):
+        self.m.s.tag_weight, self.m.s.tag_cap = weight, cap
+        try:
+            return self._hubbed(text, 0.25, True)
+        finally:
+            self.m.s.tag_weight, self.m.s.tag_cap = 1.0, 1.0
+
+    def notags(self, text):
+        return self._tagged(text, 0.0, 1.0)
+
+    def tagcap(self, text):
+        return self._tagged(text, 1.0, 0.02)
+
+    def final(self, text):                            # as shipped: prompt v2, hub 0.25 clipped, tags capped
+        return self._tagged(text, 1.0, 0.05)
+
+    def tagcap5(self, text):
+        return self._tagged(text, 1.0, 0.05)
+
+    def live(self, text):                                 # as deployed: centred hub, lambda 0.5
+        return self._hubbed(text, 0.5, False)
+
+    def hubclip(self, text):
+        return self._hubbed(text, 0.5, True)
+
+    def hubclip25(self, text):
+        return self._hubbed(text, 0.25, True)
+
     def old(self, text):
         reading = poem_reading(text)
         V = self.m.index.vectors

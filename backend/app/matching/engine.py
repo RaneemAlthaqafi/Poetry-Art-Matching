@@ -127,23 +127,29 @@ class Matcher:
             rq = embedder.embed_query(reading_to_text(reading))
             a = self.s.reading_weight
             scores = (1 - a) * scores + a * ((V[:, 0] if V.ndim == 3 else V) @ rq)
+            # shared labels add a little, capped: the reading hands out broad labels (pride, chivalry)
+            # to most classical poems, and uncapped they outweighed meaning (kings on horseback won)
             want_themes = _tags(reading, "themes")
             want_feel = _tags(reading, "mood", "emotions")
             want_sym = _tags(reading, "symbols")
-            for i, p in enumerate(self.index.paintings):
-                r = p.get("reading")
-                if not r or r.get("source") == "metadata":
-                    continue
-                scores[i] += 0.025 * len(want_themes & _tags(r, "themes")) \
-                    + 0.015 * len(want_feel & _tags(r, "mood", "emotions")) \
-                    + 0.01 * len(want_sym & _tags(r, "symbols"))
+            w, cap = self.s.tag_weight, self.s.tag_cap
+            if w > 0:
+                for i, p in enumerate(self.index.paintings):
+                    r = p.get("reading")
+                    if not r or r.get("source") == "metadata":
+                        continue
+                    bonus = 0.025 * len(want_themes & _tags(r, "themes")) \
+                        + 0.015 * len(want_feel & _tags(r, "mood", "emotions")) \
+                        + 0.01 * len(want_sym & _tags(r, "symbols"))
+                    scores[i] += w * min(bonus, cap)
         # famous works get a small lift, so between two equally fitting paintings the one visitors
         # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
         return scores + self.index.fame_bonus
 
     def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset(),
                  recent: set[str] = frozenset()):
-        scores = self.scores(text, reading) - self.s.hub_weight * self.index.hub
+        # hubs step back; the rest are never lifted (a centred correction raised odd outliers)
+        scores = self.scores(text, reading) - self.s.hub_weight * np.maximum(self.index.hub, 0)
         # paintings this visitor saw lately step back a little: still chosen when clearly the best
         for pid in recent:
             i = self.index.by_id.get(pid)

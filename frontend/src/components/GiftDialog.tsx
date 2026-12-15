@@ -145,9 +145,9 @@ export function GiftDialog({
         {/* 3. the rest has good defaults: folded, with what is chosen written on the fold */}
         <details className="group mt-4 rounded-xl border border-line/70">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs text-paper-dim">
-            <span>
+            <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-paper">تخصيص</span>
-              <span className="ms-2 text-muted">{summary}</span>
+              <span className="truncate text-[11px] text-muted">{summary}</span>
             </span>
             <ChevronDown size={14} className="transition group-open:rotate-180" />
           </summary>

@@ -36,8 +36,10 @@ class Settings(BaseSettings):
     # weights of the painting's three views (reading, Arabic verses, motifs) against the poem
     view_weights: list[float] = [0.7, 0.3, 0.0]
     reading_weight: float = 0.5
-    hub_weight: float = 0.5          # CSLS correction strength (scripts/hubness.py)
-    recent_penalty: float = 0.03     # for paintings this visitor saw lately
+    tag_weight: float = 1.0          # bonus for labels the poem and painting share
+    tag_cap: float = 0.05            # ...capped in total, so broad labels cannot stack (see engine.scores)
+    hub_weight: float = 0.25         # CSLS: hubs step back, nothing is lifted (scripts/hubness.py)
+    recent_penalty: float = 0.01     # paintings this visitor saw lately: a tie-break only (median top-1/top-2 gap is 0.012)
     hide_religious_art: bool = True   # scenes of prophets, Christ, saints: see engine.py
     # Live LLM steps. Off by default: free quotas run out under load, and the local match does not
     # need them. When on, they fail fast on a quota error and the local result is used.
