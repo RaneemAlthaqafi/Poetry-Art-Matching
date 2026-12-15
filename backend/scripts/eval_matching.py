@@ -111,7 +111,10 @@ class Picker:
     def tagcap(self, text):
         return self._tagged(text, 1.0, 0.02)
 
-    def final(self, text):                            # as shipped: prompt v2, hub 0.25 clipped, tags capped
+    def final(self, text):                            # prompt v2 (dropped: lost to live 14-26), hub 0.25 clipped, tags capped
+        return self._tagged(text, 1.0, 0.05)
+
+    def gated(self, text):                            # tagcap5 + horse paintings need a poem about horses
         return self._tagged(text, 1.0, 0.05)
 
     def tagcap5(self, text):

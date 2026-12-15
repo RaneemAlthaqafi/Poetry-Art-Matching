@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from ..config import get_settings
+from ..poetry.arabic import normalize
 from ..llm import chat_json
 from . import embedder
 from .prompts import RERANK_SYSTEM, reading_to_text
@@ -65,6 +66,30 @@ def depicts_religious_figures(p: dict) -> bool:
                 or _RELIGIOUS_SCENE.search((p.get("reading") or {}).get("scene_en") or ""))
 
 
+# Paintings whose subject is a horse or a rider. Poem readings tend to imagine a knight for any
+# classical poem of pride, so these won far more often than the poems call for; they now need the
+# poem itself to speak of horses or battle (scripts/eval_matching.py, method "gated").
+_HORSE_ART = re.compile(r"\b(horses?(?!-drawn)|equestrian|horseback|cavalry|riders?|mounted|steeds?|stallions?|mares?|"
+                        r"cuirassier|hussar|jockeys?)\b", re.I)
+_HORSE_STEMS = ("خيل خيول خيال فرس افراس حصان احصنه جواد جياد صهيل سرج سروج لجام عنان اعنه ركاب "
+                "فارس فرسان فوارس مهر امهار كميت ادهم سابح سوابح طمر عاديات صافنات مطهم شوازب حافر "
+                "حوافر حرب حروب معركه معارك وغي هيجاء سيف سيوف رمح رماح قنا كتيبه كتائب جيش جيوش "
+                "غاره طعان نزال قتال فتح غزو ابطال بطل كمي كماه اجناد جند جنود اسنه سنان درع دروع "
+                "ضراب طعن صارم صوارم مهند").split()
+_HORSE_POEM = re.compile(r"(?:^|\s)(?:و|ف)?(?:ب|ل|ك)?(?:ال)?(?:" + "|".join(_HORSE_STEMS)
+                         + r")(?:ه|ها|هم|هن|نا|ك|كم|ي|يه)?(?=\s|$)")
+
+
+def shows_horses(p: dict) -> bool:
+    scene = (p.get("reading") or {}).get("scene_en") or ""
+    lead = re.split(r"(?<=[.!?])\s", scene, maxsplit=1)[0]   # the subject, not a horse in the distance
+    return bool(_HORSE_ART.search(p.get("title") or "") or _HORSE_ART.search(lead))
+
+
+def speaks_of_horses(text: str) -> bool:
+    return bool(_HORSE_POEM.search(normalize(text)))
+
+
 class PaintingIndex:
     def __init__(self):
         s = get_settings()
@@ -78,6 +103,7 @@ class PaintingIndex:
                                 or (s.hide_religious_art and depicts_religious_figures(p))
                                 for p in self.paintings], dtype=bool)
         self.shown = int((~self.hidden).sum())
+        self.horses = np.array([shows_horses(p) for p in self.paintings], dtype=bool)
         # CSLS hub correction from scripts/hubness.py: paintings near every poem are lowered a little
         hub_path = s.index_dir / "hubness.npy"
         hub = np.load(hub_path) if hub_path.exists() else None
@@ -144,6 +170,8 @@ class Matcher:
                     scores[i] += w * min(bonus, cap)
         # famous works get a small lift, so between two equally fitting paintings the one visitors
         # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
+        if self.s.horse_penalty and not speaks_of_horses(text):
+            scores = scores - self.s.horse_penalty * self.index.horses
         return scores + self.index.fame_bonus
 
     def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset(),

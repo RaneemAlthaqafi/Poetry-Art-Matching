@@ -7,7 +7,7 @@ import logging
 
 from ..config import get_settings
 from ..llm import chat_json
-from .prompts import PAINTING_SYSTEM, POEM_PROMPT_VERSION, POEM_SYSTEM
+from .prompts import PAINTING_SYSTEM, POEM_SYSTEM
 
 log = logging.getLogger(__name__)
 
@@ -34,8 +34,7 @@ def metadata_reading(p: dict) -> dict:
 def poem_reading(text: str, fail_fast: bool = False) -> dict:
     """The painting an LLM imagines for the poem. Cached on disk by text hash."""
     s = get_settings()
-    # the prompt's version is part of the key, so a better prompt is not hidden behind old readings
-    key = hashlib.sha256(f"{s.text_llm_model}|{POEM_PROMPT_VERSION}|{text}".encode()).hexdigest()[:24]
+    key = hashlib.sha256(f"{s.text_llm_model}|{text}".encode()).hexdigest()[:24]
     path = s.cache_dir / "poems" / f"reading-{key}.json"
     if path.exists():
         return json.loads(path.read_text("utf-8"))
