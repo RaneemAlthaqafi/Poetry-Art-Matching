@@ -25,7 +25,8 @@ export function MatchView({
   return (
     <div className="space-y-4">
       <div className="panel overflow-hidden">
-        <div className="relative bg-black/40">
+        {/* the painting opens full screen, like any photo: one gesture, no extra button */}
+        <button onClick={onImmersive} className="group relative block w-full cursor-zoom-in bg-black/40" aria-label="اعرض اللوحة بملء الشاشة مع الإلقاء">
           <AnimatePresence mode="wait">
             <motion.img
               key={painting.id}
@@ -39,15 +40,24 @@ export function MatchView({
               style={painting.lqip ? { backgroundImage: `url(${painting.lqip})`, backgroundSize: 'cover' } : undefined}
             />
           </AnimatePresence>
-          <button
-            onClick={onImmersive}
-            className="absolute top-3 left-3 grid size-9 place-items-center rounded-full bg-ink/70 text-paper backdrop-blur transition hover:bg-ink"
-            aria-label="عرض غامر"
-            title="عرض غامر مع الإلقاء"
-          >
-            <Maximize2 size={16} />
+          <span className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-ink/70 px-3 py-1.5 text-xs text-paper backdrop-blur transition group-hover:bg-ink">
+            <Maximize2 size={13} /> ملء الشاشة
+          </span>
+        </button>
+
+        {/* one action row under the painting, as under a post: the next step first */}
+        <div className="flex items-center gap-2 border-b border-line/60 px-6 py-3">
+          <button onClick={onGift} className="btn-gold !px-5 !py-2 text-sm">
+            <Gift size={15} /> أهدِها
           </button>
+          <button onClick={onAnother} disabled={busy} className="btn-ghost me-auto !py-2 text-sm">
+            <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> لوحة أخرى
+          </button>
+          <a href={painting.link} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted hover:text-gold" title="صفحة اللوحة">
+            {painting.source} <ExternalLink size={12} />
+          </a>
         </div>
+
         <div className="space-y-3 px-6 py-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -61,9 +71,6 @@ export function MatchView({
                 {painting.style ? ` · ${painting.style}` : ''}
               </p>
             </div>
-            <a href={painting.link} target="_blank" rel="noreferrer" className="btn-ghost !py-1 text-xs">
-              {painting.source} <ExternalLink size={12} />
-            </a>
           </div>
 
           {isBest && result.reason && (
@@ -74,20 +81,6 @@ export function MatchView({
           )}
 
           <ReadingChips reading={painting.reading} />
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex flex-wrap gap-2">
-              <button onClick={onImmersive} className="btn-ghost !py-1.5 text-xs">
-                <Maximize2 size={13} /> عرض غامر مع الإلقاء
-              </button>
-              <button onClick={onGift} className="btn-ghost !py-1.5 text-xs">
-                <Gift size={13} /> أهدِها
-              </button>
-            </div>
-            <button onClick={onAnother} disabled={busy} className="btn-ghost !py-1.5 text-xs">
-              <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> ابحث عن لوحة أخرى
-            </button>
-          </div>
         </div>
       </div>
 

@@ -2,7 +2,7 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pydantic-settings>=2.4
-httpx>=0.27
+httpx>=0.27,<1          # 1.0 pre-releases drop httpx.Timeout, which the openai client needs
 openai>=1.40            # client for any OpenAI-compatible endpoint (OpenRouter, DashScope, vLLM, Ollama)
 sentence-transformers>=3.3
 torch>=2.4

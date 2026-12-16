@@ -169,7 +169,7 @@ export default function App() {
 
       <AnimatePresence>
         {immersive && poem && painting && !withheld && (
-          <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} />
+          <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} onGift={() => setGift(true)} />
         )}
         {gift && poem && (painting || withheld) && (
           <GiftDialog

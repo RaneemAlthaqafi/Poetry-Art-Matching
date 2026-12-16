@@ -1,4 +1,4 @@
-import { CloudRain, Flame, Loader2, Mic, Pause, Play, X } from 'lucide-react'
+import { CloudRain, Flame, Gift, Loader2, Mic, Pause, Play, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import type { Painting, Poem } from '../api'
@@ -12,11 +12,13 @@ export function Immersive({
   painting,
   player,
   onClose,
+  onGift,
 }: {
   poem: Poem
   painting: Painting
   player: Player
   onClose: () => void
+  onGift?: () => void
 }) {
   const [ambience, setAmbience] = useState<Set<Ambience>>(new Set())
   // kept low by default so the recitation stays on top; each has its own slider
@@ -67,6 +69,8 @@ export function Immersive({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // a dialog opened over the full screen (the gift) owns the keyboard while it is open
+      if (document.querySelector('[role=dialog]')) return
       if (e.key === 'Escape') onClose()
       if (e.key === ' ') {
         e.preventDefault()
@@ -91,9 +95,28 @@ export function Immersive({
         transition={{ duration: 12, ease: 'linear' }}
       />
       <canvas ref={canvas} className="pointer-events-none absolute inset-0 size-full" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/40" />
+      {/* tap anywhere on the painting to play or pause, as in stories */}
+      <button
+        onClick={player.toggle}
+        className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/40"
+        aria-label={player.playing ? 'إيقاف مؤقت' : 'تشغيل الإلقاء'}
+      />
+      <AnimatePresence>
+        {!player.playing && !player.loading && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 1.1 }}
+            className="pointer-events-none absolute inset-0 grid place-items-center"
+          >
+            <span className="grid size-20 place-items-center rounded-full bg-black/40 text-paper backdrop-blur-sm">
+              <Play size={34} className="translate-x-0.5" />
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      <div className="absolute inset-x-0 bottom-0 px-6 pb-10 text-center">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 px-6 pb-10 text-center">
         <AnimatePresence mode="wait">
           {verse && (
             <motion.div
@@ -136,6 +159,11 @@ export function Immersive({
         <button onClick={player.toggle} className="grid size-10 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385]" aria-label={player.kind === 'voice' ? 'تشغيل تسجيلك' : 'تشغيل الإلقاء'}>
           {player.loading ? <Loader2 size={18} className="animate-spin" /> : player.playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
         </button>
+        {onGift && (
+          <button onClick={onGift} className="flex h-10 items-center gap-1.5 rounded-full bg-white/10 px-4 text-sm text-paper backdrop-blur hover:bg-white/20" aria-label="أهدِها">
+            <Gift size={16} /> أهدِها
+          </button>
+        )}
       </div>
 
       <div className="absolute top-5 right-5 flex items-start gap-2">

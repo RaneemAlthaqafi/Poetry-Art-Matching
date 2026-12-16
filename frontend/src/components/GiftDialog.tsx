@@ -1,4 +1,4 @@
-import { Check, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Trash2, Volume2, VolumeX, X, Loader2, Lock } from 'lucide-react'
+import { Check, ChevronDown, CloudRain, Copy, Download, Film, Flame, Mail, MessageCircle, Mic, Share2, Trash2, Volume2, VolumeX, X, Loader2, Lock } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
@@ -41,6 +41,13 @@ export function GiftDialog({
   const art = content === 'poem' ? null : painting
   const withPoem = content !== 'painting'
   const [kind, setKind] = useState<'letter' | 'video'>('letter')
+  const summary = [
+    { both: 'القصيدة واللوحة', poem: 'القصيدة وحدها', painting: 'اللوحة وحدها' }[content],
+    withPoem ? { voice: 'بصوتك', tts: 'الإلقاء الآلي', none: 'بلا إلقاء' }[useVoice ? 'voice' : sound === 'voice' ? 'tts' : sound] : null,
+    fx.size ? [...fx].map((k) => (k === 'rain' ? 'مطر' : 'نار')).join(' و') : 'بلا أجواء',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   // the verses the gift carries: those the reader recorded, or those selected on the page
   const ids = useVoice && take ? take.verses : verseIds.length ? verseIds : poem.verses.map((_, i) => i)
@@ -92,23 +99,28 @@ export function GiftDialog({
           </button>
         </div>
 
-        {painting && (
-          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted">تحمل الهدية:</span>
-            {(
-              [
-                ['both', 'القصيدة واللوحة'],
-                ['poem', 'القصيدة وحدها'],
-                ['painting', 'اللوحة وحدها'],
-              ] as const
-            ).map(([k, label]) => (
-              <button key={k} onClick={() => setContent(k)} aria-pressed={content === k} className={`chip transition ${content === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* 1. how: two clear choices, as in a share sheet */}
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          {(
+            [
+              ['letter', 'رسالة', 'رابط يُفتح بختم من شمع، لواتساب أو البريد', Mail],
+              ['video', 'مقطع فيديو', 'لإنستغرام وتيك توك ويوتيوب والاستديو', Film],
+            ] as const
+          ).map(([k, label, hint, Icon]) => (
+            <button
+              key={k}
+              onClick={() => setKind(k)}
+              aria-pressed={kind === k}
+              className={`rounded-2xl border p-4 text-start transition ${kind === k ? 'border-gold bg-gold/10' : 'border-line hover:border-gold/40'}`}
+            >
+              <Icon size={20} className={kind === k ? 'text-gold' : 'text-paper-dim'} />
+              <span className="mt-2 block text-base text-paper">{label}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted">{hint}</span>
+            </button>
+          ))}
+        </div>
 
+        {/* 2. to whom */}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="text-xs text-paper-dim">
             إلى
@@ -130,52 +142,60 @@ export function GiftDialog({
           </label>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted">الأجواء:</span>
-          {(
-            [
-              ['rain', 'مطر', CloudRain],
-              ['fire', 'نار', Flame],
-            ] as const
-          ).map(([k, label, Icon]) => (
-            <button key={k} onClick={() => toggleFx(k)} aria-pressed={fx.has(k)} className={`chip transition ${fx.has(k) ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-              <Icon size={12} /> {label}
-            </button>
-          ))}
-          {withPoem && (
-            <>
-              <span className="ms-3 text-muted">الإلقاء:</span>
+        {/* 3. the rest has good defaults: folded, with what is chosen written on the fold */}
+        <details className="group mt-4 rounded-xl border border-line/70">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs text-paper-dim">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-paper">تخصيص</span>
+              <span className="truncate text-[11px] text-muted">{summary}</span>
+            </span>
+            <ChevronDown size={14} className="transition group-open:rotate-180" />
+          </summary>
+          <div className="space-y-3 border-t border-line/60 px-4 py-3 text-xs">
+            {painting && (
+              <Row label="الهدية">
+                {(
+                  [
+                    ['both', 'القصيدة واللوحة'],
+                    ['poem', 'القصيدة وحدها'],
+                    ['painting', 'اللوحة وحدها'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} onClick={() => setContent(k)} aria-pressed={content === k} className={`chip transition ${content === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                    {label}
+                  </button>
+                ))}
+              </Row>
+            )}
+            {withPoem && (
+              <Row label="الإلقاء">
+                {(
+                  [
+                    ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
+                    ['tts', 'الإلقاء الآلي', Volume2],
+                    ['none', 'بلا إلقاء', VolumeX],
+                  ] as const
+                ).map(([k, label, Icon]) => (
+                  <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                    <Icon size={12} /> {label}
+                  </button>
+                ))}
+              </Row>
+            )}
+            <Row label="الأجواء">
               {(
                 [
-                  ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
-                  ['tts', 'الإلقاء الآلي', Volume2],
-                  ['none', 'بلا إلقاء', VolumeX],
+                  ['rain', 'مطر', CloudRain],
+                  ['fire', 'نار', Flame],
                 ] as const
               ).map(([k, label, Icon]) => (
-                <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                <button key={k} onClick={() => toggleFx(k)} aria-pressed={fx.has(k)} className={`chip transition ${fx.has(k) ? '!border-gold text-gold' : 'hover:text-paper'}`}>
                   <Icon size={12} /> {label}
                 </button>
               ))}
-            </>
-          )}
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-1 rounded-full border border-line p-1 text-sm">
-          {(
-            [
-              ['letter', 'رسالة', Mail],
-              ['video', 'مقطع للمشاركة', Film],
-            ] as const
-          ).map(([k, label, Icon]) => (
-            <button
-              key={k}
-              onClick={() => setKind(k)}
-              className={`flex items-center justify-center gap-1.5 rounded-full py-2 transition ${kind === k ? 'bg-gold text-ink' : 'text-paper-dim hover:text-paper'}`}
-            >
-              <Icon size={14} /> {label}
-            </button>
-          ))}
-        </div>
+            </Row>
+          </div>
+        </details>
 
         {kind === 'letter' ? (
           <LetterPanel poem={poem} painting={art} verses={verses} to={to} from={from} message={message} fx={[...fx]} take={withPoem && useVoice ? take : null} recite={withPoem && sound === 'tts'} voices={voices} />
@@ -312,13 +332,10 @@ function LetterPanel({
   return (
     <div className="mt-5">
       <p className="text-sm leading-7 text-paper-dim">
-        رسالة على ورق قديم بختم من شمع: يفتحها من تهديه فيرى{' '}
-        {verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
-        {verses.length && recite ? ' ويسمع إلقاءها' : ''}
-        {take ? (inside ? '، ويسمع صوتك والأبيات تتلوّن معه' : '، ويسمع صوتك في الملف المرفق معها') : ''}
-        {fx.length ? ' مع صوت ' + fx.map((k) => (k === 'rain' ? 'المطر' : 'النار')).join(' و') : ''}. نصّها محفوظ داخل الرابط نفسه، فلا يمر
-        بخوادمنا ولا تنتهي صلاحيته.
+        يكسر الختم فتنفتح الرسالة، فيرى {verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
+        {take ? (inside ? ' ويسمع صوتك' : '') : verses.length && recite ? ' ويسمع إلقاءها' : ''}.
       </p>
+      <p className="mt-1 text-xs text-muted">نصّ الرسالة داخل رابطها، لا يُحفظ عندنا ولا تنتهي صلاحيته.</p>
       <div className="mt-4 flex items-center gap-3">
         <WaxSeal letter={seal} className="size-12 shrink-0" />
         <label className="text-xs text-paper-dim">
@@ -612,6 +629,15 @@ function VideoPanel({
       {state === 'done' && video?.ext === 'webm' && (
         <p className="mt-3 text-xs leading-6 text-muted">صُنع المقطع بصيغة WebM لأن متصفحك لا يكتب MP4؛ بعض التطبيقات تقبله وبعضها لا، وكروم أو سفاري يصنعانه MP4.</p>
       )}
+    </div>
+  )
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="w-14 shrink-0 text-muted">{label}</span>
+      {children}
     </div>
   )
 }
