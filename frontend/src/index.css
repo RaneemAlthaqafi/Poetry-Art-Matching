@@ -11,9 +11,11 @@
   --color-gold: #d6b26e;
   --color-gold-deep: #a8833f;
   --color-rose: #c97b63;
+  --color-wax: #8f2f28;
 
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-poem: "Amiri", "Noto Naskh Arabic", serif;
+  --font-brand: "Gulzar", "Amiri", serif;   /* Nastaliq: the "hanging" script, for the name only */
 }
 
 @layer base {
