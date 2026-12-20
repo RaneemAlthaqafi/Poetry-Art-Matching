@@ -56,7 +56,12 @@ def featured(lib) -> list[dict]:
                     seen.add(hit["id"])
                     out.append(poem)
                     break
-        _featured = out
+        # one voice after another, so the first screen is not a single singer's songs
+        by_voice: dict[str, list[dict]] = {}
+        for p in out:
+            by_voice.setdefault(p["recordings"][0]["performer"], []).append(p)
+        queues = sorted(by_voice.values(), key=len, reverse=True)
+        _featured = [q[i] for i in range(len(queues[0]) if queues else 0) for q in queues if i < len(q)]
     return _featured
 
 
