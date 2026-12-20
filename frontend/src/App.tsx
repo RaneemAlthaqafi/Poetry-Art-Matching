@@ -96,11 +96,6 @@ export default function App() {
             <p className="-mt-1 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
           </div>
         </div>
-        {status?.library && status.index && (
-          <p className="text-xs text-muted">
-            {status.library.poems.toLocaleString('ar-EG')} قصيدة · {status.index.paintings.toLocaleString('ar-EG')} لوحة
-          </p>
-        )}
       </header>
 
       <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
