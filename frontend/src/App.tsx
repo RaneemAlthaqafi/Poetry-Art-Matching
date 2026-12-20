@@ -93,7 +93,7 @@ export default function App() {
             <h1 className="text-[2.5rem] leading-[1.8] text-gold">
               <Wordmark />
             </h1>
-            <p className="-mt-1 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن</p>
+            <p className="-mt-1 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
           </div>
         </div>
         {status?.library && status.index && (

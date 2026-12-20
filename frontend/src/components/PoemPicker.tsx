@@ -257,6 +257,11 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
             <div className="font-poem text-lg text-paper">{p.title}</div>
             <div className="text-xs text-muted">
               {p.poet} · {p.era}
+              {p.recordings?.[0] && (
+                <span className="text-gold/80">
+                  {' '}· {p.recordings[0].kind === 'sung' ? 'غناء' : 'بصوت'} {p.recordings[0].performer}
+                </span>
+              )}
             </div>
           </button>
         </li>

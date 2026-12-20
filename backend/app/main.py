@@ -18,7 +18,7 @@ from .config import get_settings
 from .poetry.arabic import clean
 from .poetry.library import get_library
 from .poetry.reverence import MESSAGE as REVERENCE_MESSAGE, mentions_prophet
-from .poetry.recordings import attach as with_recordings
+from .poetry.recordings import attach as with_recordings, featured as featured_recordings
 from .poetry.samples import SAMPLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -80,7 +80,14 @@ def status():
 # -- poems (local library) ----------------------------------------------------------------------
 @app.get("/api/samples")
 def samples():
-    return SAMPLES
+    """The selections: poems that have a recording from the archive, so a visitor meets the whole
+    experience (poem, painting, a real voice); the built-in samples when there is no library."""
+    try:
+        picks = [p for p in featured_recordings(_lib())      # a withheld poem would show no painting
+                 if not mentions_prophet(_poem_text(p["verses"], None), title=p["title"])]
+        return picks or SAMPLES
+    except HTTPException:
+        return SAMPLES
 
 
 @app.get("/api/eras")
