@@ -1,11 +1,12 @@
 import { BookOpen, ChevronDown, Gift, Loader2, Wand2 } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
 import { GiftDialog } from './components/GiftDialog'
 import { LogoMark, TAGLINE, Wordmark } from './components/Logo'
 import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
+import { MobileShell } from './components/MobileShell'
 import { PoemPicker } from './components/PoemPicker'
 import { PoemView } from './components/PoemView'
 import { choosePlayer } from './player'
@@ -42,8 +43,8 @@ export default function App() {
     api.status().then(setStatus).catch(() => setStatus(null))
   }, [])
 
-  // on a phone the painting is the reveal: bring it into view as soon as the poem is chosen
-  const stage = useRef<HTMLElement>(null)
+  // phones get their own single-screen layout; from lg up, the two panels side by side
+  const desktop = useMedia('(min-width: 1024px)')
   useEffect(() => {
     if (immersive) document.documentElement.style.overflow = 'hidden'
     return () => {
@@ -52,7 +53,6 @@ export default function App() {
   }, [immersive])
 
   const pick = (p: Poem) => {
-    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => stage.current?.scrollIntoView({ behavior: 'smooth' }))
     setPoem(p)
     if (mode === 'original' && !p.recordings?.length) setMode('listen')
     setPickerOpen(false)
@@ -84,7 +84,66 @@ export default function App() {
     }
   }
 
+  const poemView = poem && (
+    <PoemView
+      poem={poem}
+      rec={rec}
+      voice={voice}
+      mode={mode}
+      onMode={changeMode}
+      selected={selected}
+      onSelect={setSelected}
+      onGift={painting || withheld ? () => setGift(true) : undefined}
+      mobile={!desktop}
+    />
+  )
+
+  const overlays = (
+    <AnimatePresence>
+      {immersive && poem && painting && !withheld && (
+        <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} onGift={() => setGift(true)} />
+      )}
+      {gift && poem && (painting || withheld) && (
+        <GiftDialog
+          poem={poem}
+          painting={withheld ? null : painting}
+          verseIds={verseIds}
+          take={mode === 'record' ? voice.take : null}
+          speed={rec.speed}
+          voices={status?.voices ?? null}
+          onClose={() => setGift(false)}
+        />
+      )}
+    </AnimatePresence>
+  )
+
+  if (!desktop)
+    return (
+      <MotionConfig reducedMotion="user">
+        <MobileShell
+          poem={poem}
+          result={result}
+          painting={painting}
+          withheld={withheld}
+          matching={matching}
+          error={error}
+          player={player}
+          progress={player.kind === 'site' ? rec.progress : 0}
+          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} bare={inSheet} />}
+          poemView={poemView}
+          loading={<MatchingStages paintings={status?.index?.paintings} />}
+          footer={<Footer />}
+          onSelect={setPainting}
+          onAnother={() => poem && match(poem, seen)}
+          onImmersive={() => setImmersive(true)}
+          onGift={() => setGift(true)}
+        />
+        {overlays}
+      </MotionConfig>
+    )
+
   return (
+    <MotionConfig reducedMotion="user">
     <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-4 py-7">
         <div className="flex items-center gap-3">
@@ -113,10 +172,10 @@ export default function App() {
           ) : (
             <PoemPicker library={!!status?.library} onPick={pick} />
           )}
-          {poem && <PoemView poem={poem} rec={rec} voice={voice} mode={mode} onMode={changeMode} selected={selected} onSelect={setSelected} onGift={painting || withheld ? () => setGift(true) : undefined} />}
+          {poemView}
         </section>
 
-        <section ref={stage} className={`scroll-mt-4 lg:sticky lg:top-6 lg:self-start ${poem ? 'max-lg:order-first' : ''}`}>
+        <section className="lg:sticky lg:top-6 lg:self-start">
           <AnimatePresence mode="wait">
             {withheld ? (
               <motion.div key="withheld" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
@@ -161,36 +220,42 @@ export default function App() {
         </section>
       </main>
 
-      <AnimatePresence>
-        {immersive && poem && painting && !withheld && (
-          <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} onGift={() => setGift(true)} />
-        )}
-        {gift && poem && (painting || withheld) && (
-          <GiftDialog
-            poem={poem}
-            painting={withheld ? null : painting}
-            verseIds={verseIds}
-            take={mode === 'record' ? voice.take : null}
-            speed={rec.speed}
-            voices={status?.voices ?? null}
-            onClose={() => setGift(false)}
-          />
-        )}
-      </AnimatePresence>
+      {overlays}
 
-      <footer className="mt-14 text-center text-xs leading-6 text-muted">
-        القصائد من مجموعة{' '}
-        <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
-          أشعار
-        </a>
-        · اللوحات من{' '}
-        <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
-          ويكيميديا كومنز
-        </a>{' '}
-        (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
-      </footer>
+      <div className="mt-14">
+        <Footer />
+      </div>
     </div>
+    </MotionConfig>
   )
+}
+
+function Footer() {
+  return (
+    <footer className="text-center text-xs leading-6 text-muted">
+      القصائد من مجموعة{' '}
+      <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
+        أشعار
+      </a>
+      · اللوحات من{' '}
+      <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
+        ويكيميديا كومنز
+      </a>{' '}
+      (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
+    </footer>
+  )
+}
+
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setMatches(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [query])
+  return matches
 }
 
 // the paintings this visitor was shown lately (this browser only), so new poems favour new paintings

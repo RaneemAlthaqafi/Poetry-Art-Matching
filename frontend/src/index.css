@@ -30,18 +30,37 @@
   ::selection { background: rgb(214 178 110 / 0.35); }
   button { cursor: pointer; }
   button:disabled { cursor: default; }
+  html { -webkit-text-size-adjust: 100%; }
+  button, a, summary, select, label { -webkit-tap-highlight-color: transparent; }
+  /* iOS zooms into any field under 16px when it is focused: phones get 16px fields */
+  @media (max-width: 1023px) {
+    input, select, textarea { font-size: max(16px, 1em); }
+    /* a fixed background repaints on every scroll frame in mobile Safari */
+    body { background-attachment: scroll; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *:not(.animate-spin), *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
   .panel { @apply rounded-2xl border border-line/70 bg-ink-2/80 backdrop-blur-sm; }
   .chip { @apply inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs text-paper-dim; }
+  /* on a phone a chip that does something is a finger-sized target */
+  @media (max-width: 1023px) {
+    button.chip { min-height: 2.5rem; padding-inline: 0.875rem; }
+  }
   .btn-gold {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gold px-6 py-3 font-medium text-ink
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gold px-6 py-3 font-medium text-ink
            shadow-[0_8px_30px_-10px_rgb(214_178_110/0.6)] transition hover:bg-[#e2c385] active:scale-[.98]
            disabled:opacity-50 disabled:shadow-none;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-sm
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line px-4 py-2 text-sm
            text-paper-dim transition hover:border-gold/60 hover:text-paper disabled:opacity-40;
   }
   .verse { @apply font-poem text-[1.35rem] leading-[2.4] text-paper/90 transition-colors duration-300; }
@@ -49,3 +68,10 @@
 }
 
 .scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* phone chrome: bars that sit clear of the notch, the home indicator and Safari's toolbar */
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.px-safe { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
