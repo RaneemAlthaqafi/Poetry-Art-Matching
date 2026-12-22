@@ -25,7 +25,7 @@ import numpy as np
 from ..config import get_settings
 from ..poetry.arabic import normalize
 from ..llm import chat_json
-from . import embedder
+from . import embedder, scoring
 from .prompts import RERANK_SYSTEM, reading_to_text
 from .readings import poem_reading
 
@@ -168,11 +168,21 @@ class Matcher:
                         + 0.015 * len(want_feel & _tags(r, "mood", "emotions")) \
                         + 0.01 * len(want_sym & _tags(r, "symbols"))
                     scores[i] += w * min(bonus, cap)
+            scores = scores + self._register_terms(reading)
         # famous works get a small lift, so between two equally fitting paintings the one visitors
         # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
         if self.s.horse_penalty and not speaks_of_horses(text):
             scores = scores - self.s.horse_penalty * self.index.horses
         return scores + self.index.fame_bonus
+
+    def _register_terms(self, reading: dict) -> np.ndarray:
+        """Mood/genre cross-check of the two readings (scoring.py): contradictions step back."""
+        out = np.zeros(len(self.index.paintings), dtype=np.float32)
+        if self.s.contradiction_penalty:
+            out -= self.s.contradiction_penalty * scoring.contradiction(reading, self.index.paintings)
+        if self.s.register_bonus:
+            out += self.s.register_bonus * scoring.agreement(reading, self.index.paintings)
+        return out
 
     def retrieve(self, text: str, reading: dict | None, k: int, exclude: set[str] = frozenset(),
                  recent: set[str] = frozenset()):

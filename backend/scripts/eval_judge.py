@@ -164,7 +164,7 @@ def call_json(model: str, messages: list, max_tokens: int, tries: int = 8, timeo
             delay = min(delay * 1.7, 60)
 
 
-def reading_for(text: str) -> dict | None:
+def reading_for(text: str, fetch: bool = True) -> dict | None:
     """The site's own poem reading (same model, prompt and cache key as app.matching.readings)."""
     import hashlib
     s = get_settings()
@@ -172,6 +172,8 @@ def reading_for(text: str) -> dict | None:
     path = s.cache_dir / "poems" / f"reading-{key}.json"
     if path.exists():
         return json.loads(path.read_text("utf-8"))
+    if not fetch:
+        return None
     try:
         r = call_json(s.text_llm_model, [{"role": "system", "content": POEM_SYSTEM},
                                          {"role": "user", "content": f"القصيدة:\n{text}"}], 4000)
@@ -231,17 +233,90 @@ class Judge:
         return d
 
 
+# -- query embeddings, kept on disk: the eval re-embeds the same few hundred texts every run --------
+def cache_query_embeddings(texts: list[tuple[str, bool]]):
+    """Embed (text, raw_poem) pairs in batches once and serve them from embedder's lru cache."""
+    import hashlib
+    from app.matching import embedder
+    path = get_settings().cache_dir / "eval" / "query_vectors.npz"
+    store = dict(np.load(path)) if path.exists() else {}
+    key = lambda t, raw: hashlib.sha1(f"{raw}|{t}".encode()).hexdigest()  # noqa: E731
+    todo = [(t, raw) for t, raw in dict.fromkeys(texts) if key(t, raw) not in store]
+    if todo:
+        log.info("embedding %d query texts", len(todo))
+        qs = [embedder._query_text(t, embedder.TASK_RAW_POEM if raw else embedder.TASK_READING) for t, raw in todo]
+        vecs = embedder.model().encode(qs, batch_size=8, normalize_embeddings=True, show_progress_bar=False)
+        for (t, raw), v in zip(todo, vecs):
+            store[key(t, raw)] = np.asarray(v, dtype=np.float32)
+        np.savez(path, **store)
+    original = embedder._embed_query
+
+    def cached(text, raw_poem):
+        v = store.get(key(text, raw_poem))
+        return v if v is not None else original(text, raw_poem)
+    embedder._embed_query = cached
+
+
 # -- methods: named overrides of the matching settings ------------------------------------------------
 METHODS: dict[str, dict] = {
     "live": {},
     "raw": {"use_reading": False},                   # the 4 s timeout fallback: raw poem only
+    # mood/genre cross-check of the two readings (app/matching/scoring.py)
+    "contra03": {"contradiction_penalty": 0.03},
+    "contra06": {"contradiction_penalty": 0.06},
+    "contra10": {"contradiction_penalty": 0.10},
+    "reg02": {"register_bonus": 0.02},
+    "reg04": {"register_bonus": 0.04},
+    # hub correction variants: "hub" names an array in data/cache/eval (offline CSLS fits)
+    "hub0": {"hub_weight": 0.0},
+    "hub50": {"hub_weight": 0.5},
+    "hubread": {"hub": "mix_k10_0.5"},
+    "hubread50": {"hub": "mix_k10_0.5", "hub_weight": 0.5},
+    # weights
+    "rw65": {"reading_weight": 0.65},
+    "rw35": {"reading_weight": 0.35},
+    "views55": {"view_weights": [0.5, 0.5, 0.0]},
+    "views901": {"view_weights": [0.9, 0.1, 0.0]},
+    "tag0": {"tag_weight": 0.0},
+    "tag10": {"tag_cap": 0.10},
+    "hub75": {"hub_weight": 0.75},
+    "rw80": {"reading_weight": 0.8},
+    # combinations of the single changes that won round 1
+    "c_hub_rw": {"hub_weight": 0.5, "reading_weight": 0.65},
+    "c_hub_rw_contra": {"hub_weight": 0.5, "reading_weight": 0.65, "contradiction_penalty": 0.06},
+    "c_all": {"hub_weight": 0.5, "reading_weight": 0.65, "contradiction_penalty": 0.06, "register_bonus": 0.02},
+    "c_contra_reg": {"contradiction_penalty": 0.06, "register_bonus": 0.02},
+    "rw100": {"reading_weight": 1.0},
+    "c_rw80_hubmix25_contra": {"reading_weight": 0.8, "hub": "mix_k10_0.8", "contradiction_penalty": 0.06},
+    "c_rw80_hubmix50_contra": {"reading_weight": 0.8, "hub": "mix_k10_0.8", "hub_weight": 0.5,
+                               "contradiction_penalty": 0.06},
+    "c_rw80_hubmix75_contra": {"reading_weight": 0.8, "hub": "mix_k10_0.8", "hub_weight": 0.75,
+                               "contradiction_penalty": 0.06},
+    "c_rw80_contra": {"reading_weight": 0.8, "contradiction_penalty": 0.06},
+    "c_rw80_hub50_contra": {"reading_weight": 0.8, "hub_weight": 0.5, "contradiction_penalty": 0.06},
+    "c_rw80_hub75_contra": {"reading_weight": 0.8, "hub_weight": 0.75, "contradiction_penalty": 0.06},
+    "c_rw80_hub50_contra_reg": {"reading_weight": 0.8, "hub_weight": 0.5, "contradiction_penalty": 0.06,
+                                "register_bonus": 0.02},
 }
+
+
+def _hub(name: str) -> np.ndarray:
+    d = get_settings().cache_dir / "eval"
+    if name.startswith("mix_"):                  # raw-poem CSLS and reading CSLS, as the live score mixes them
+        k, a = name[4:].split("_")                # e.g. mix_k10_0.8: reading weight 0.8
+        a = float(a)
+        return (1 - a) * np.load(d / f"hub_raw_{k}.npy") + a * np.load(d / f"hub_read_{k}.npy")
+    return np.load(d / f"{name}.npy")
 
 
 def apply(m, overrides: dict):
     saved = {}
     for k, v in overrides.items():
         if k == "use_reading":
+            continue
+        if k == "hub":
+            saved["hub"] = m.index.hub
+            m.index.hub = _hub(v).astype(np.float32)
             continue
         saved[k] = getattr(m.s, k)
         setattr(m.s, k, v)
@@ -255,7 +330,7 @@ def pick(m, poem: dict, reading: dict | None, overrides: dict) -> int:
         return m.retrieve(poem["text"], r, 1)[0][0]
     finally:
         for k, v in saved.items():
-            setattr(m.s, k, v)
+            setattr(m.index if k == "hub" else m.s, k, v)
 
 
 def diversity(ids: list[str]) -> dict:
@@ -270,6 +345,7 @@ def main():
     ap.add_argument("--methods", nargs="+", default=["live"])
     ap.add_argument("--judges", nargs="+", default=["gemini-3.1-flash-lite"])
     ap.add_argument("--no-judge", action="store_true")
+    ap.add_argument("--no-fetch", action="store_true", help="only readings already cached")
     ap.add_argument("--diversity", type=int, default=300, help="random poems for the diversity check")
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--workers", type=int, default=6)
@@ -290,11 +366,16 @@ def main():
     rand = [p for p in poems if p["genre"] == "random"][: args.diversity]
 
     with ThreadPoolExecutor(args.workers) as pool:
-        readings = list(pool.map(lambda p: reading_for(p["text"]), judged + rand))
+        readings = list(pool.map(lambda p: reading_for(p["text"], not args.no_fetch), judged + rand))
     for p, r in zip(judged + rand, readings):
         p["reading"] = r
     log.info("readings: %d/%d", sum(r is not None for r in readings), len(readings))
+    rand = [p for p in rand if p["reading"]]        # diversity of the live path (with a reading)
 
+    from app.matching import embedder
+    from app.matching.prompts import reading_to_text
+    cache_query_embeddings([(embedder._head(p["text"]), True) for p in judged + rand]
+                           + [(reading_to_text(p["reading"]), False) for p in judged + rand if p["reading"]])
     m = get_matcher()
     paintings = m.index.paintings
     picks = {}

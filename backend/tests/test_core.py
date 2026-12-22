@@ -152,3 +152,18 @@ def test_image_sources_are_capped_and_small_ones_kept():
     assert _shrink(small, SOURCE_MAX) is small                     # already fine: the same bytes
     big = Image.open(io.BytesIO(_shrink(jpeg(5000, 3000), SOURCE_MAX)))
     assert max(big.size) == SOURCE_MAX and big.format == "JPEG"
+
+
+def test_mood_contradiction_steps_back_a_feast_for_an_elegy():
+    from app.matching.scoring import agreement, contradiction
+    feast = {"reading": {"mood": ["بهجة", "احتفالي"], "emotions": ["فرح", "سرور"], "themes": ["الفرح"]}}
+    funeral = {"reading": {"mood": ["جنائزي", "كئيب"], "emotions": ["حزن عميق"], "themes": ["الرثاء", "الموت"]}}
+    battle = {"reading": {"mood": ["ملحمي"], "emotions": ["كبرياء"], "themes": ["الحرب", "الفروسية"]}}
+    paintings = [feast, funeral, battle]
+    elegy = {"mood": ["حزين"], "emotions": ["فقد", "أسى"], "themes": ["رثاء"]}
+    ghazal = {"mood": ["رقيق"], "emotions": ["شوق", "حب"], "themes": ["غزل"]}
+    c = contradiction(elegy, paintings)
+    assert c[0] > 0.5 and c[1] == 0 and c[2] == 0
+    assert contradiction(ghazal, paintings)[2] > 0.5
+    assert agreement(elegy, paintings)[1] > agreement(elegy, paintings)[0]
+    assert not contradiction(None, paintings).any()
