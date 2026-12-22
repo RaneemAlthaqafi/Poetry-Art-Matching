@@ -20,6 +20,7 @@ export function MobileShell({
   error,
   player,
   progress,
+  canPlay = true,
   picker,
   poemView,
   loading,
@@ -38,6 +39,8 @@ export function MobileShell({
   player: Player
   /** 0..1 of the recitation heard so far, drawn as a ring around the play button */
   progress: number
+  /** false while the archive recording is chosen: it plays in its own embed, not from the bar */
+  canPlay?: boolean
   /** the poem picker: on the first screen, and later inside the sheet (bare, without its own panel) */
   picker: (inSheet: boolean) => ReactNode
   poemView: ReactNode
@@ -192,7 +195,7 @@ export function MobileShell({
               <span className="max-[359px]:sr-only">لوحة أخرى</span>
             </button>
           )}
-          <PlayButton player={player} progress={progress} />
+          {canPlay && <PlayButton player={player} progress={progress} />}
         </div>
       </nav>
 

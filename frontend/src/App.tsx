@@ -129,6 +129,7 @@ export default function App() {
           error={error}
           player={player}
           progress={player.kind === 'site' ? rec.progress : 0}
+          canPlay={mode !== 'original'}
           picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} bare={inSheet} />}
           poemView={poemView}
           loading={<MatchingStages paintings={status?.index?.paintings} />}
