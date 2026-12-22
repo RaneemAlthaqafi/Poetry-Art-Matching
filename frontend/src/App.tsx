@@ -1,9 +1,9 @@
-import { BookOpen, ChevronDown, Gift, Loader2, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Gift, Wand2 } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
 import { GiftDialog } from './components/GiftDialog'
-import { TAGLINE, Wordmark } from './components/Logo'
+import { LogoLoader, TAGLINE, Wordmark } from './components/Logo'
 import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
 import { MobileShell } from './components/MobileShell'
@@ -289,7 +289,7 @@ function MatchingStages({ paintings }: { paintings?: number }) {
   }, [steps.length])
   return (
     <div className="text-center">
-      <Loader2 className="mx-auto animate-spin text-gold" size={28} />
+      <LogoLoader height={64} className="mx-auto text-gold" />
       <AnimatePresence mode="wait">
         <motion.p key={i} {...fade} className="mt-4 font-poem text-xl text-paper-dim">
           {steps[i]}
