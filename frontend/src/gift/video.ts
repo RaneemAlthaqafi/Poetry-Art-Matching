@@ -243,7 +243,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     ctx.globalAlpha = 0.65
     const foot = H - 60 * u
     if (input.painting) text(input.painting, col.x, foot - 34 * u, (hasVerses ? 22 : 28) * u, '#f3ead8', 'sans')
-    text('قصيدة ولوحة', col.x, foot, 22 * u, '#d6b26e', 'sans', '500')
+    text('مُعلَّقة', col.x, foot, 22 * u, '#d6b26e', 'sans', '500')
     ctx.restore()
 
     particles.draw(ctx, W, H, fx, 1.6 * u)
@@ -278,7 +278,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     card(t < INTRO - 0.8 ? 1 : 1 - ease((t - (INTRO - 0.8)) / 0.8), intro)
     const outro = [
       { s: input.from ? `مع المودة، ${input.from}` : 'مع المودة', size: 56 * u, color: '#d6b26e' },
-      { s: 'قصيدة ولوحة', size: 28 * u, color: 'rgba(243,234,216,0.6)', font: 'sans' },
+      { s: 'مُعلَّقة', size: 28 * u, color: 'rgba(243,234,216,0.6)', font: 'sans' },
     ]
     card(ease((t - (total - OUTRO)) / 0.8), outro)
   }

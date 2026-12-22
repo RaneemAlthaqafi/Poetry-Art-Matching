@@ -39,6 +39,32 @@ def for_poem(poet: str | None, title: str | None, verses: list[list[str]] | None
             for e in found]
 
 
+_featured: list[dict] | None = None
+
+
+def featured(lib) -> list[dict]:
+    """The library's poems that have a real recording, one per recording, in the list's order."""
+    global _featured
+    if _featured is None:
+        out, seen = [], set()
+        for e in _entries():
+            for hit in lib.search(e["match"], "all", limit=12)["poems"]:
+                if hit["id"] in seen:
+                    continue
+                poem = lib.poem(hit["id"])
+                if poem and any(r["video"] == e["video"] for r in attach(poem)["recordings"]):
+                    seen.add(hit["id"])
+                    out.append(poem)
+                    break
+        # one voice after another, so the first screen is not a single singer's songs
+        by_voice: dict[str, list[dict]] = {}
+        for p in out:
+            by_voice.setdefault(p["recordings"][0]["performer"], []).append(p)
+        queues = sorted(by_voice.values(), key=len, reverse=True)
+        _featured = [q[i] for i in range(len(queues[0]) if queues else 0) for q in queues if i < len(q)]
+    return _featured
+
+
 def attach(poem: dict) -> dict:
     poem["recordings"] = for_poem(poem.get("poet"), poem.get("title"), poem.get("verses"))
     return poem

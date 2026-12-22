@@ -249,19 +249,55 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   useEffect(() => {
     api.samples().then(setSamples).catch(() => {})
   }, [])
+  // a short first screen (a long list reads as a chore), the rest one tap away
+  const [kind, setKind] = useState<'all' | 'sung' | 'poet' | 'recited'>('all')
+  const [all, setAll] = useState(false)
+  const kinds = [
+    ['all', 'الكل'],
+    ['sung', 'مغنّاة'],
+    ['poet', 'بصوت الشاعر'],
+    ['recited', 'إلقاء'],
+  ] as const
+  const list = samples.filter((p) => kind === 'all' || p.recordings?.[0]?.kind === kind)
+  const shown = all ? list : list.slice(0, 8)
   return (
+    <>
+    {samples.some((p) => p.recordings?.length) && (
+      <div className="mb-2 flex flex-wrap gap-1.5">
+        {kinds.map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => { setKind(id); setAll(false) }}
+            className={`rounded-full border px-3 py-1 text-xs transition ${kind === id ? 'border-gold/60 bg-gold/10 text-gold' : 'border-line text-paper-dim hover:text-paper'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    )}
     <ul className="space-y-1">
-      {samples.map((p) => (
+      {shown.map((p) => (
         <li key={p.id}>
           <button onClick={() => onPick(p)} className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3">
             <div className="font-poem text-lg text-paper">{p.title}</div>
             <div className="text-xs text-muted">
               {p.poet} · {p.era}
+              {p.recordings?.[0] && (
+                <span className="text-gold/80">
+                  {' '}· {p.recordings[0].kind === 'sung' ? 'غناء' : 'بصوت'} {p.recordings[0].performer}
+                </span>
+              )}
             </div>
           </button>
         </li>
       ))}
     </ul>
+    {list.length > shown.length && (
+      <button onClick={() => setAll(true)} className="btn-ghost mt-2 w-full">
+        عرض الكل ({list.length.toLocaleString('ar-EG')})
+      </button>
+    )}
+    </>
   )
 }
 

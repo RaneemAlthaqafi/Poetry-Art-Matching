@@ -26,10 +26,12 @@ def model():
     global _model
     with _lock:
         if _model is None:
+            import torch
             from sentence_transformers import SentenceTransformer
             name = get_settings().embed_model
             log.info("loading embedding model %s", name)
-            _model = SentenceTransformer(name, device="cpu")
+            # float32: the checkpoint is bfloat16, which is ~6x slower on CPUs without native bf16
+            _model = SentenceTransformer(name, device="cpu", model_kwargs={"torch_dtype": torch.float32})
     return _model
 
 

@@ -38,7 +38,7 @@ export function ForgetView() {
           </>
         )}
         <a href="/" className="mt-8 block text-xs text-gold/80 hover:text-gold">
-          قصيدة ولوحة
+          مُعلَّقة
         </a>
       </div>
     </div>

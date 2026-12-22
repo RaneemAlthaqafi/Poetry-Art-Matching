@@ -37,7 +37,7 @@ export function LetterView() {
     void readLetter().then((l) => {
       setLetter(l)
       if (l?.painting) api.painting(l.painting).then(setPainting).catch(() => setPainting(null))
-      document.title = l ? `رسالة${l.to ? ` إلى ${l.to}` : ''}` : 'قصيدة ولوحة'
+      document.title = l ? `رسالة${l.to ? ` إلى ${l.to}` : ''}` : 'مُعلَّقة'
     })
   }, [])
 
@@ -75,7 +75,7 @@ export function LetterView() {
           <p className="font-poem text-3xl text-paper">تعذّرت قراءة هذه الرسالة</p>
           <p className="mt-3 text-sm text-muted">لعل الرابط لم يُنسخ كاملاً. اطلب من مرسلها أن يرسله مرة أخرى.</p>
           <a href="/" className="btn-gold mt-6">
-            اذهب إلى قصيدة ولوحة
+            اذهب إلى مُعلَّقة
           </a>
         </div>
       </div>
@@ -209,9 +209,9 @@ export function LetterView() {
             <p className="mt-8 text-center text-xs text-muted">
               كُتبت هذه الرسالة في{' '}
               <a href="/" className="text-gold/80 hover:text-gold">
-                قصيدة ولوحة
+                مُعلَّقة
               </a>
-              ، حيث يلتقي الشعر العربي بروائع الفن. اكتب رسالتك أنت.
+              ، حيث لكل قصيدة لوحة تُعلَّق. اكتب رسالتك أنت.
             </p>
           </motion.main>
         )}
