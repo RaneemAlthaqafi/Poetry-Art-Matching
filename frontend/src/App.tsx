@@ -1,10 +1,8 @@
 import { BookOpen, ChevronDown, Gift, Loader2, Wand2 } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
-import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
-import { GiftDialog } from './components/GiftDialog'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { api, preloadPainting, SIZES, type MatchResult, type Painting, type Poem, type Status } from './api'
 import { LogoMark, TAGLINE, Wordmark } from './components/Logo'
-import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
 import { MobileShell } from './components/MobileShell'
 import { PoemPicker } from './components/PoemPicker'
@@ -12,6 +10,12 @@ import { PoemView } from './components/PoemView'
 import { choosePlayer } from './player'
 import { useRecitation } from './useRecitation'
 import { useVoiceRecorder } from './useVoiceRecorder'
+
+// the gift and the full screen are code of their own, fetched once a painting is shown (below)
+const loadGift = () => import('./components/GiftDialog')
+const loadImmersive = () => import('./components/Immersive')
+const GiftDialog = lazy(() => loadGift().then((m) => ({ default: m.GiftDialog })))
+const Immersive = lazy(() => loadImmersive().then((m) => ({ default: m.Immersive })))
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
@@ -73,6 +77,9 @@ export default function App() {
         setWithheld(r.message)
         return
       }
+      preloadPainting(r.painting, SIZES.stage) // starts now, not after the loading view fades out
+      void loadGift().catch(() => {})
+      void loadImmersive().catch(() => {})
       setResult(r)
       setPainting(r.painting)
       setSeen([...exclude, r.painting.id])
@@ -99,6 +106,7 @@ export default function App() {
   )
 
   const overlays = (
+    <Suspense fallback={null}>
     <AnimatePresence>
       {immersive && poem && painting && !withheld && (
         <Immersive poem={poem} painting={painting} player={player} onClose={() => setImmersive(false)} onGift={() => setGift(true)} />
@@ -115,6 +123,7 @@ export default function App() {
         />
       )}
     </AnimatePresence>
+    </Suspense>
   )
 
   if (!desktop)
