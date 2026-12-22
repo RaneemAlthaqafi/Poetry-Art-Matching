@@ -1,4 +1,5 @@
-# HTTPS in front of the site: Caddy gets and renews the certificate for $DOMAIN by itself.
+# HTTPS in front of the site (Caddyfile): $DOMAIN serves the site, www.$DOMAIN redirects to it.
+# Point both names (A record for the domain, CNAME for www) at the server first.
 #   DOMAIN=example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 services:
   web:
@@ -11,8 +12,8 @@ services:
       - "443:443/udp"
     environment:
       DOMAIN: "${DOMAIN:?set DOMAIN to your domain name}"
-    command: caddy reverse-proxy --from ${DOMAIN} --to web:80
     volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data
     depends_on:
       - web
