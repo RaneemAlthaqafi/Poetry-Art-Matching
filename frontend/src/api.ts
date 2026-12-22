@@ -113,7 +113,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!r.ok) {
     let code = 'http_' + r.status
-    let message = 'حدث خطأ غير متوقع'
+    let message = r.status === 429 ? 'طلبات كثيرة في وقت قصير، انتظر دقيقة ثم أعد المحاولة'
+      : r.status >= 502 ? 'الخادم مشغول الآن، أعد المحاولة بعد لحظات'
+      : 'حدث خطأ غير متوقع'
     try {
       const body = await r.json()
       const d = body.detail
