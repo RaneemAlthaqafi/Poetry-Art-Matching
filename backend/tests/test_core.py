@@ -137,3 +137,18 @@ def test_voices_expire_and_need_their_token(tmp_path, monkeypatch):
     assert voices.sweep() == 1
     assert voices.path_for(old["id"]) is None
     assert voices.path_for("../../etc/passwd") is None
+
+
+def test_image_sources_are_capped_and_small_ones_kept():
+    import io
+    from PIL import Image
+    from app.images import SOURCE_MAX, _shrink
+
+    def jpeg(w, h):
+        out = io.BytesIO()
+        Image.new("RGB", (w, h), (120, 80, 40)).save(out, "JPEG")
+        return out.getvalue()
+    small = jpeg(960, 700)
+    assert _shrink(small, SOURCE_MAX) is small                     # already fine: the same bytes
+    big = Image.open(io.BytesIO(_shrink(jpeg(5000, 3000), SOURCE_MAX)))
+    assert max(big.size) == SOURCE_MAX and big.format == "JPEG"

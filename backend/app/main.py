@@ -32,8 +32,11 @@ def _warm_up():
     try:
         from .matching import embedder
         from .matching.engine import get_matcher
-        get_matcher()
+        m = get_matcher()
         embedder.embed_query("تهيئة")
+        # the ~100 motif labels the match reason compares against: embedded now, not by a visitor
+        embedder.embed_motifs(sorted({x for p in m.index.paintings for x in (p.get("reading") or {}).get("motifs_ar") or []
+                                      if isinstance(x, str)}))
         from .tts.recitation import get_reciter
         get_reciter()._load()
         log.info("warm-up done")
@@ -150,7 +153,12 @@ def match(body: MatchIn):
         return {"withheld": True, "message": REVERENCE_MESSAGE}
     try:
         from .matching.engine import get_matcher
-        return get_matcher().match(text, exclude=set(body.exclude), recent=set(body.recent))
+        result = get_matcher().match(text, exclude=set(body.exclude), recent=set(body.recent))
+        from . import images
+        images.warm(result["painting"]["id"], (960, 1600, 480))   # the stage, a phone or full screen
+        for alt in result["alternatives"]:
+            images.warm(alt["id"], (480,))                       # the strip of nearby paintings
+        return result
     except FileNotFoundError as e:
         raise HTTPException(503, {"code": "no_index", "message": str(e)})
 
@@ -173,26 +181,31 @@ def painting(painting_id: str):
 def painting_image(painting_id: str):
     """The painting's image from our own origin, so the gift video can draw it on a canvas
     (Wikimedia's redirects carry no CORS header). Only the index's own URL is ever fetched."""
-    if not re.fullmatch(r"[\w-]{1,40}", painting_id):
+    from . import images
+    try:
+        path = images.source(painting_id)
+    except images.NotFound:
         raise HTTPException(404)
-    path = settings.cache_dir / "images" / f"{painting_id}.jpg"
-    if not path.exists():
-        from .matching.engine import get_matcher
-        idx = get_matcher().index
-        i = idx.by_id.get(painting_id)
-        if i is None or idx.hidden[i]:
-            raise HTTPException(404)
-        import httpx
-        url = idx.paintings[i].get("image")
-        try:
-            r = httpx.get(url, follow_redirects=True, timeout=20,
-                          headers={"User-Agent": settings.http_user_agent})
-            r.raise_for_status()
-        except httpx.HTTPError:
-            raise HTTPException(502, {"code": "image_failed", "message": "تعذر جلب صورة اللوحة"})
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(r.content)
+    except images.FetchFailed:
+        raise HTTPException(502, {"code": "image_failed", "message": "تعذر جلب صورة اللوحة"})
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/api/paintings/{painting_id}/w{width}.webp")
+def painting_variant(painting_id: str, width: int):
+    """The painting resized for the page (480, 960 or 1600 px wide, WebP), made once and kept:
+    one origin, no Wikimedia redirects, a fraction of the bytes. A painting's image never changes."""
+    from . import images
+    if width not in images.WIDTHS:
+        raise HTTPException(404)
+    try:
+        path = images.variant(painting_id, width)
+    except images.NotFound:
+        raise HTTPException(404)
+    except images.FetchFailed:
+        raise HTTPException(502, {"code": "image_failed", "message": "تعذر جلب صورة اللوحة"})
+    return FileResponse(path, media_type="image/webp",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 # -- voices for letters (encrypted in the browser; see app/voices.py) -----------------------------

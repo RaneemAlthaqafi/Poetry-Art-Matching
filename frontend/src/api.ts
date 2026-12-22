@@ -146,6 +146,44 @@ export const api = {
     req<Recitation>('/api/recite', { method: 'POST', body: JSON.stringify({ verses, speed }) }),
 }
 
+/**
+ * A painting's <img> attributes: resized WebP from our own origin (480/960/1600 px, made once and
+ * cached for a year), chosen by the browser from `sizes`. Should our copy fail, the museum's own
+ * image is shown instead.
+ */
+export function paintingImg(p: Pick<Painting, 'id' | 'image'>, sizes: string) {
+  const base = `/api/paintings/${encodeURIComponent(p.id)}`
+  return {
+    src: `${base}/w960.webp`,
+    srcSet: `${base}/w480.webp 480w, ${base}/w960.webp 960w, ${base}/w1600.webp 1600w`,
+    sizes,
+    decoding: 'async' as const,
+    onError: (e: { currentTarget: HTMLImageElement }) => {
+      const img = e.currentTarget
+      if (img.src === p.image) return
+      img.removeAttribute('srcset')
+      img.src = p.image
+    },
+  }
+}
+
+/** Fetch the painting the page is about to show, at the size it will be shown, before it is drawn. */
+export function preloadPainting(p: Pick<Painting, 'id' | 'image'>, sizes: string) {
+  const { src, srcSet } = paintingImg(p, sizes)
+  const img = new Image()
+  img.sizes = sizes
+  img.srcset = srcSet
+  img.src = src
+}
+
+/** Sizes the painting is drawn at: the main stage, the strip of nearby paintings, full screen, a letter. */
+export const SIZES = {
+  stage: '(min-width: 1280px) 700px, (min-width: 1024px) 55vw, 100vw',
+  strip: '(min-width: 1024px) 130px, 20vw',
+  full: '100vw',
+  letter: '(min-width: 672px) 600px, 100vw',
+}
+
 /** Free text -> verses: a line with "..." / tab / "  " / "*" splits into two hemistichs. */
 export function parseVerses(text: string): Verse[] {
   return text

@@ -1,7 +1,7 @@
 import { ChevronDown, ExternalLink, Gift, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
-import type { MatchResult, Painting, Reading } from '../api'
+import { paintingImg, SIZES, type MatchResult, type Painting, type Reading } from '../api'
 
 export function MatchView({
   result,
@@ -87,10 +87,9 @@ export function MatchView({
             aria-pressed={p.id === painting.id}
           >
             <img
-              src={p.thumb || p.image}
+              {...paintingImg(p, SIZES.strip)}
               alt=""
               loading="lazy"
-              decoding="async"
               className="size-full object-cover transition duration-500 group-hover:scale-105"
             />
           </button>
@@ -159,11 +158,11 @@ function Hero({ painting, onImmersive, maxHeight }: { painting: Painting; onImme
         <AnimatePresence initial={false}>
           <motion.img
             key={painting.id}
-            src={painting.image}
+            {...paintingImg(painting, SIZES.stage)}
+            fetchPriority="high"
             alt={painting.title}
             width={painting.width}
             height={painting.height}
-            decoding="async"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

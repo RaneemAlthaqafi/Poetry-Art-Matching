@@ -2,7 +2,7 @@ import { CloudRain, Flame, Loader2, Pause, Play } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { AmbienceSound, type Ambience } from '../ambience'
-import { api, type Painting } from '../api'
+import { api, paintingImg, preloadPainting, SIZES, type Painting } from '../api'
 import { oldStyleDate, readLetter, type Letter } from '../gift/letter'
 import { arabicDay, fetchVoice } from '../gift/voice'
 import { useRecitation } from '../useRecitation'
@@ -36,7 +36,15 @@ export function LetterView() {
   useEffect(() => {
     void readLetter().then((l) => {
       setLetter(l)
-      if (l?.painting) api.painting(l.painting).then(setPainting).catch(() => setPainting(null))
+      // the painting loads while the envelope is still sealed, so it is there when the letter unfolds
+      if (l?.painting)
+        api
+          .painting(l.painting)
+          .then((p) => {
+            preloadPainting(p, SIZES.letter)
+            setPainting(p)
+          })
+          .catch(() => setPainting(null))
       document.title = l ? `رسالة${l.to ? ` إلى ${l.to}` : ''}` : 'مُعلَّقة'
     })
   }, [])
@@ -112,7 +120,7 @@ export function LetterView() {
               {painting && (
                 <figure className="relative z-10 mx-auto mt-9 w-fit max-w-full">
                   <div className="border-[6px] border-[#4a3520] bg-[#2a1d10] p-1 shadow-[0_12px_30px_-10px_rgb(40_20_0/0.6)]">
-                    <img src={painting.image} alt={painting.title} className="max-h-[62vh] w-auto max-w-full" />
+                    <img {...paintingImg(painting, SIZES.letter)} alt={painting.title} className="max-h-[62vh] w-auto max-w-full" />
                   </div>
                   <figcaption className="mt-2 text-center font-poem text-sm opacity-75">
                     {painting.title_ar || painting.title} · {painting.artist_ar || painting.artist}

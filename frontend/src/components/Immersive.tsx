@@ -1,7 +1,7 @@
 import { CloudRain, Flame, Gift, Loader2, Mic, Pause, Play, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import type { Painting, Poem } from '../api'
+import { paintingImg, SIZES, type Painting, type Poem } from '../api'
 import { AmbienceSound, runParticles, type Ambience } from '../ambience'
 import type { Player } from '../player'
 
@@ -87,7 +87,7 @@ export function Immersive({
   return (
     <motion.div className="fixed inset-0 z-50 bg-black" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.img
-        src={painting.image_large}
+        {...paintingImg(painting, SIZES.full)}
         alt={painting.title}
         className="absolute inset-0 size-full object-contain"
         initial={{ scale: 1.06 }}
