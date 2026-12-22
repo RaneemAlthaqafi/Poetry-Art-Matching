@@ -1,8 +1,9 @@
-import { BookOpen, ChevronDown, Gift, Loader2, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Gift, Wand2 } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { api, preloadPainting, SIZES, type MatchResult, type Painting, type Poem, type Status } from './api'
-import { LogoMark, TAGLINE, Wordmark } from './components/Logo'
+
+import { LogoLoader, TAGLINE, Wordmark } from './components/Logo'
 import { MatchView } from './components/MatchView'
 import { MobileShell } from './components/MobileShell'
 import { PoemPicker } from './components/PoemPicker'
@@ -156,14 +157,11 @@ export default function App() {
     <MotionConfig reducedMotion="user">
     <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-4 py-7">
-        <div className="flex items-center gap-3">
-          <LogoMark size={60} animated className="-my-1 shrink-0" />
-          <div>
-            <h1 className="text-[2.5rem] leading-[1.8] text-gold">
-              <Wordmark />
-            </h1>
-            <p className="-mt-1 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
-          </div>
+        <div>
+          <h1 className="text-gold">
+            <Wordmark height={68} animated />
+          </h1>
+          <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>
       </header>
 
@@ -301,7 +299,7 @@ function MatchingStages({ paintings }: { paintings?: number }) {
   }, [steps.length])
   return (
     <div className="text-center">
-      <Loader2 className="mx-auto animate-spin text-gold" size={28} />
+      <LogoLoader height={64} className="mx-auto text-gold" />
       <AnimatePresence mode="wait">
         <motion.p key={i} {...fade} className="mt-4 font-poem text-xl text-paper-dim">
           {steps[i]}

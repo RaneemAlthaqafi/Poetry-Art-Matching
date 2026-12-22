@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { MatchResult, Painting, Poem } from '../api'
 import type { Player } from '../player'
-import { LogoMark, TAGLINE, Wordmark } from './Logo'
+import { TAGLINE, Wordmark } from './Logo'
 import { MatchView } from './MatchView'
 import { Sheet } from './Sheet'
 
@@ -81,14 +81,11 @@ export function MobileShell({
   if (!poem)
     return (
       <div className="px-safe pt-safe min-h-dvh pb-safe">
-        <header className="flex items-center gap-3 pt-5 pb-4">
-          <LogoMark size={48} animated className="shrink-0" />
-          <div className="min-w-0">
-            <h1 className="text-[2.1rem] leading-[1.7] text-gold">
-              <Wordmark />
-            </h1>
-            <p className="-mt-1 truncate text-xs text-muted">{TAGLINE}</p>
-          </div>
+        <header className="pt-6 pb-4">
+          <h1 className="text-gold">
+            <Wordmark height={56} animated />
+          </h1>
+          <p className="mt-2 truncate text-xs text-muted">{TAGLINE}</p>
         </header>
         <p className="mb-4 font-poem text-xl leading-9 text-paper">اختر قصيدة، ونجد لها لوحتها.</p>
         {picker(false)}
@@ -104,10 +101,7 @@ export function MobileShell({
       <header className="pt-safe sticky top-0 z-30 border-b border-line/50 bg-ink/85 backdrop-blur-xl">
         <div className="px-safe flex h-14 items-center justify-between gap-3">
           <button onClick={() => switchTo('painting')} className="flex h-11 min-w-0 items-center gap-2" aria-label="مُعلَّقة">
-            <LogoMark size={32} />
-            <span className="text-[1.6rem] leading-none text-gold">
-              <Wordmark />
-            </span>
+            <Wordmark height={34} className="text-gold" />
           </button>
           <button
             onClick={() => setSheet(true)}
