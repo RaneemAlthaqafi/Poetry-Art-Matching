@@ -73,7 +73,7 @@ export function GiftDialog({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto overscroll-contain bg-black/75 p-4 backdrop-blur-sm max-lg:place-items-end max-lg:p-0 max-lg:pt-[max(1rem,env(safe-area-inset-top))]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -82,7 +82,7 @@ export function GiftDialog({
       <motion.div
         initial={{ y: 16, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="panel my-6 w-full max-w-xl !bg-ink-2 p-6"
+        className="panel my-6 w-full max-w-xl !bg-ink-2 p-6 max-lg:my-0 max-lg:max-w-none max-lg:rounded-b-none max-lg:px-5 max-lg:pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -94,7 +94,7 @@ export function GiftDialog({
               {art && `لوحة ${art.title_ar || art.title}`}
             </p>
           </div>
-          <button onClick={onClose} className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink-3 hover:text-paper" aria-label="إغلاق">
+          <button onClick={onClose} className="-me-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-ink-3 hover:text-paper lg:m-0 lg:size-9" aria-label="إغلاق">
             <X size={18} />
           </button>
         </div>

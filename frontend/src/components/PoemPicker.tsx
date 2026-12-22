@@ -4,7 +4,8 @@ import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api
 
 type Tab = 'diwan' | 'samples' | 'write'
 
-export function PoemPicker({ library, onPick }: { library: boolean; onPick: (p: Poem) => void }) {
+/** `bare`: inside a sheet that is already a surface, so no panel of its own. */
+export function PoemPicker({ library, onPick, bare = false }: { library: boolean; onPick: (p: Poem) => void; bare?: boolean }) {
   const [tab, setTab] = useState<Tab>(library ? 'diwan' : 'samples')
   useEffect(() => setTab(library ? 'diwan' : 'samples'), [library])
 
@@ -15,13 +16,15 @@ export function PoemPicker({ library, onPick }: { library: boolean; onPick: (p: 
   ]
 
   return (
-    <div className="panel p-4">
-      <div className="mb-4 flex gap-1 rounded-full bg-ink p-1">
+    <div className={bare ? 'pb-2' : 'panel p-4'}>
+      <div role="tablist" className="mb-4 flex gap-1 rounded-full bg-ink p-1">
         {tabs.map((t) => (
           <button
             key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-sm transition ${
+            className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full py-2 text-sm transition ${
               tab === t.id ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'
             }`}
           >
@@ -125,13 +128,13 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
           onChange={(e) => setQ(e.target.value)}
           placeholder="ابحث عن قصيدة، بيت، أو شاعر…"
           aria-label="ابحث في مكتبة الشعر"
-          className="w-full bg-transparent py-2.5 text-sm outline-none placeholder:text-muted"
+          className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted lg:py-2.5"
         />
         {busy === 'search' ? (
           <Loader2 size={16} className="animate-spin text-gold" />
         ) : (
           q && (
-            <button type="button" onClick={() => setQ('')} className="text-muted hover:text-paper" aria-label="مسح البحث">
+            <button type="button" onClick={() => setQ('')} className="-me-2 grid size-10 shrink-0 place-items-center text-muted hover:text-paper lg:size-auto lg:me-0" aria-label="مسح البحث">
               <X size={15} />
             </button>
           )
@@ -151,7 +154,8 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
         <select
           value={era ?? ''}
           onChange={(e) => setEra(e.target.value ? Number(e.target.value) : undefined)}
-          className="rounded-full border border-line bg-ink px-2 py-0.5 text-paper-dim outline-none"
+          aria-label="العصر"
+          className="rounded-full border border-line bg-ink px-2 py-0.5 text-paper-dim outline-none max-lg:min-h-9 max-lg:px-3"
         >
           <option value="">كل العصور</option>
           {eras.map((e) => (
@@ -161,7 +165,7 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
           ))}
         </select>
         <button
-          className="btn-ghost !py-1 ms-auto"
+          className="btn-ghost ms-auto whitespace-nowrap !py-1 max-lg:min-h-9"
           disabled={!!busy}
           onClick={() => run(async () => onPick(await api.random(era)), 'random')}
         >
@@ -217,14 +221,14 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
       )}
       {poet && <p className="text-xs text-muted">قصائد {poet.name}</p>}
       {results && (
-        <ul className="scrollbar-thin max-h-80 space-y-1 overflow-y-auto pe-1">
+        <ul className="scrollbar-thin space-y-1 lg:max-h-80 lg:overflow-y-auto lg:pe-1">
           {results.length === 0 && <li className="py-6 text-center text-sm text-muted">لا نتائج</li>}
           {results.map((r) => (
             <li key={r.id}>
               <button
                 disabled={!!busy}
                 onClick={() => run(async () => onPick(await api.poem(r.id)), `poem-${r.id}`)}
-                className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3"
+                className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3 active:bg-ink-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-poem text-lg text-paper">{r.title}</span>
@@ -268,7 +272,7 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
           <button
             key={id}
             onClick={() => { setKind(id); setAll(false) }}
-            className={`rounded-full border px-3 py-1 text-xs transition ${kind === id ? 'border-gold/60 bg-gold/10 text-gold' : 'border-line text-paper-dim hover:text-paper'}`}
+            className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs transition max-lg:min-h-9 max-lg:px-3.5 ${kind === id ? 'border-gold/60 bg-gold/10 text-gold' : 'border-line text-paper-dim hover:text-paper'}`}
           >
             {label}
           </button>
@@ -278,7 +282,7 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
     <ul className="space-y-1">
       {shown.map((p) => (
         <li key={p.id}>
-          <button onClick={() => onPick(p)} className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3">
+          <button onClick={() => onPick(p)} className="w-full rounded-xl px-3 py-2.5 text-start transition hover:bg-ink-3 active:bg-ink-3">
             <div className="font-poem text-lg text-paper">{p.title}</div>
             <div className="text-xs text-muted">
               {p.poet} · {p.era}

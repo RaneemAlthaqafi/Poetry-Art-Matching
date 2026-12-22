@@ -116,7 +116,7 @@ export function Immersive({
         )}
       </AnimatePresence>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 px-6 pb-10 text-center">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 px-6 pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.25rem))] text-center">
         <AnimatePresence mode="wait">
           {verse && (
             <motion.div
@@ -125,7 +125,7 @@ export function Immersive({
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
               exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
               transition={{ duration: 0.7 }}
-              className="mx-auto max-w-4xl font-poem text-3xl leading-[1.9] text-paper drop-shadow-[0_2px_12px_rgba(0,0,0,.9)] md:text-4xl"
+              className="mx-auto max-w-4xl font-poem text-[1.65rem] leading-[1.9] sm:text-3xl text-paper drop-shadow-[0_2px_12px_rgba(0,0,0,.9)] md:text-4xl"
             >
               {verse.map((h, pi) => (
                 <span key={pi} className={`mx-4 inline-block transition-colors duration-500 ${player.active && (player.active.part === pi || player.active.part === -1) ? 'text-gold' : ''}`}>
@@ -136,7 +136,7 @@ export function Immersive({
           )}
         </AnimatePresence>
         {/* two separate lines with a clear gap, so poet and painting never run into each other */}
-        <div className="mt-8 flex flex-col items-center gap-2">
+        <div className="mt-6 flex flex-col items-center gap-2 sm:mt-8">
           <p className="font-poem text-lg text-gold">
             {poem.title}
             {poem.poet && <span className="text-paper-dim"> — {poem.poet}</span>}
@@ -152,21 +152,21 @@ export function Immersive({
         </div>
       </div>
 
-      <div className="absolute top-5 left-5 flex gap-2">
-        <button onClick={onClose} className="grid size-10 place-items-center rounded-full bg-white/10 text-paper backdrop-blur hover:bg-white/20" aria-label="إغلاق">
+      <div className="absolute top-[max(1.25rem,env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] flex gap-2 sm:left-5">
+        <button onClick={onClose} className="grid size-11 place-items-center rounded-full bg-white/10 text-paper backdrop-blur hover:bg-white/20" aria-label="إغلاق">
           <X size={18} />
         </button>
-        <button onClick={player.toggle} className="grid size-10 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385]" aria-label={player.kind === 'voice' ? 'تشغيل تسجيلك' : 'تشغيل الإلقاء'}>
+        <button onClick={player.toggle} className="grid size-11 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385]" aria-label={player.kind === 'voice' ? 'تشغيل تسجيلك' : 'تشغيل الإلقاء'}>
           {player.loading ? <Loader2 size={18} className="animate-spin" /> : player.playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
         </button>
         {onGift && (
-          <button onClick={onGift} className="flex h-10 items-center gap-1.5 rounded-full bg-white/10 px-4 text-sm text-paper backdrop-blur hover:bg-white/20" aria-label="أهدِها">
+          <button onClick={onGift} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm text-paper backdrop-blur hover:bg-white/20" aria-label="أهدِها">
             <Gift size={16} /> أهدِها
           </button>
         )}
       </div>
 
-      <div className="absolute top-5 right-5 flex items-start gap-2">
+      <div className="absolute top-[max(1.25rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] flex items-start gap-2 sm:right-5">
         {(
           [
             ['rain', CloudRain, 'مطر'],
@@ -176,12 +176,13 @@ export function Immersive({
           <div key={k} className="flex flex-col items-center gap-2">
             <button
               onClick={() => toggle(k)}
-              className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm backdrop-blur transition ${
+              aria-label={label}
+              className={`flex h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm backdrop-blur transition sm:px-4 ${
                 ambience.has(k) ? 'bg-gold text-ink' : 'bg-white/10 text-paper hover:bg-white/20'
               }`}
               aria-pressed={ambience.has(k)}
             >
-              <Icon size={16} /> {label}
+              <Icon size={16} /> <span className="max-sm:hidden">{label}</span>
             </button>
             {ambience.has(k) && (
               <input

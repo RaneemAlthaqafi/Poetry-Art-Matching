@@ -16,6 +16,7 @@ export function PoemView({
   selected,
   onSelect: setSelected,
   onGift,
+  mobile = false,
 }: {
   poem: Poem
   rec: Rec
@@ -25,15 +26,18 @@ export function PoemView({
   selected: Set<number>
   onSelect: (s: Set<number>) => void
   onGift?: () => void
+  /** phone: no panel (the view is the screen), the play button lives in the bottom bar */
+  mobile?: boolean
 }) {
+  const px = mobile ? 'px-1' : 'px-6'
   const twoCol = poem.layout === 'hemistichs'
   const count = selected.size
 
   const recordings = poem.recordings ?? []
   const tabs = [
-    ['listen', 'استمع للإلقاء', Volume2],
-    ['record', 'ألقِها بصوتك', Mic],
-    ...(recordings.length ? [['original', 'من الأرشيف', Music] as const] : []),
+    ['listen', mobile ? 'الإلقاء' : 'استمع للإلقاء', Volume2],
+    ['record', mobile ? 'بصوتك' : 'ألقِها بصوتك', Mic],
+    ...(recordings.length ? [['original', mobile ? 'الأرشيف' : 'من الأرشيف', Music] as const] : []),
   ] as const
 
   const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
@@ -52,9 +56,9 @@ export function PoemView({
   }
 
   return (
-    <article className="panel overflow-hidden">
-      <header className="border-b border-line/60 px-6 pt-5 pb-4">
-        <h2 className="font-poem text-3xl leading-snug text-paper">{poem.title}</h2>
+    <article className={mobile ? '' : 'panel overflow-hidden'}>
+      <header className={`border-b border-line/60 ${px} ${mobile ? 'pt-3 pb-4' : 'pt-5 pb-4'}`}>
+        <h2 className={`font-poem leading-snug text-paper ${mobile ? 'text-[1.75rem]' : 'text-3xl'}`}>{poem.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-paper-dim">
           {poem.poet && <span className="text-gold">{poem.poet}</span>}
           {poem.era && <span className="chip">{poem.era}</span>}
@@ -63,14 +67,20 @@ export function PoemView({
         </div>
       </header>
 
-      <div className="flex gap-1 border-b border-line/60 bg-ink/40 px-6 pt-3">
+      <div
+        role="tablist"
+        aria-label="الإلقاء"
+        className={mobile ? 'mt-4 flex gap-1 rounded-full bg-ink p-1' : 'flex gap-1 border-b border-line/60 bg-ink/40 px-6 pt-3'}
+      >
         {tabs.map(([m, label, Icon]) => (
           <button
             key={m}
+            role="tab"
+            aria-selected={mode === m}
             onClick={() => setMode(m)}
-            className={`flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-sm transition ${
-              mode === m ? 'bg-ink-2 text-paper' : 'text-muted hover:text-paper-dim'
-            }`}
+            className={`flex items-center gap-1.5 whitespace-nowrap text-sm transition ${
+              mobile ? 'h-10 flex-1 justify-center rounded-full' : 'rounded-t-lg px-3 py-2'
+            } ${mode === m ? (mobile ? 'bg-ink-3 text-paper' : 'bg-ink-2 text-paper') : 'text-muted hover:text-paper-dim'}`}
           >
             <Icon size={14} className={mode === m ? 'text-gold' : ''} /> {label}
           </button>
@@ -78,14 +88,14 @@ export function PoemView({
       </div>
 
       {mode === 'original' && recordings.length ? (
-        <OriginalBar key={poem.id} recordings={recordings} />
+        <OriginalBar key={poem.id} recordings={recordings} px={px} />
       ) : mode === 'record' ? (
-        <RecordBar voice={voice} count={count} total={poem.verses.length} onGift={onGift} />
+        <RecordBar voice={voice} count={count} total={poem.verses.length} onGift={onGift} px={px} />
       ) : (
-        <RecitationBar rec={rec} />
+        <RecitationBar rec={rec} px={px} hidePlay={mobile} />
       )}
 
-      <div className="scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5">
+      <div className={mobile ? 'py-4' : 'scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5'}>
         {poem.verses.map((v, vi) => (
           <div
             key={vi}
@@ -117,9 +127,9 @@ export function PoemView({
       </div>
 
       {poem.attribution && (
-        <footer className="flex items-center justify-between gap-3 border-t border-line/60 px-6 py-3 text-xs text-muted">
-          <span>المصدر: {poem.attribution.text}</span>
-          <a href={poem.attribution.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-gold/80 hover:text-gold">
+        <footer className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line/60 ${px} py-3 text-xs text-muted`}>
+          <span className="min-w-0">المصدر: {poem.attribution.text}</span>
+          <a href={poem.attribution.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-1 whitespace-nowrap text-gold/80 hover:text-gold lg:min-h-0">
             صفحة القصيدة الأصلية <ExternalLink size={12} />
           </a>
         </footer>
@@ -130,14 +140,14 @@ export function PoemView({
 
 /** The poem in a real voice. Only a thumbnail until the reader presses play, so YouTube's player
  *  (and its cookies) never load for anyone who does not ask for it. */
-function OriginalBar({ recordings }: { recordings: Recording[] }) {
+function OriginalBar({ recordings, px = 'px-6' }: { recordings: Recording[]; px?: string }) {
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
   const r = recordings[Math.min(i, recordings.length - 1)]
   const who = (x: Recording) => ({ poet: `بصوت ${x.performer}`, sung: `غناء ${x.performer}`, recited: `إلقاء ${x.performer}` })[x.kind]
   const src = `https://www.youtube-nocookie.com/embed/${r.video}?autoplay=1&rel=0&start=${r.start ?? 0}`
   return (
-    <div className="border-b border-line/60 px-6 py-3">
+    <div className={`border-b border-line/60 ${px} py-3`}>
       {recordings.length > 1 && (
         <div className="mb-3 flex flex-wrap gap-2">
           {recordings.map((x, k) => (
@@ -187,7 +197,7 @@ function OriginalBar({ recordings }: { recordings: Recording[] }) {
             href={`https://www.youtube.com/watch?v=${r.video}`}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-1 text-xs text-gold/80 hover:text-gold"
+            className="flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap text-xs text-gold/80 hover:text-gold lg:min-h-0"
           >
             يوتيوب <ExternalLink size={12} />
           </a>
@@ -197,12 +207,13 @@ function OriginalBar({ recordings }: { recordings: Recording[] }) {
   )
 }
 
-const roundBtn = 'grid size-10 shrink-0 place-items-center rounded-full transition disabled:opacity-50'
+const roundBtn = 'grid size-11 lg:size-10 shrink-0 place-items-center rounded-full transition disabled:opacity-50'
 
-export function RecitationBar({ rec }: { rec: Rec }) {
+export function RecitationBar({ rec, px = 'px-6', hidePlay = false }: { rec: Rec; px?: string; hidePlay?: boolean }) {
   const playing = rec.state === 'playing'
   return (
-    <div className="flex items-center gap-3 border-b border-line/60 px-6 py-3">
+    <div className={`flex items-center gap-3 border-b border-line/60 ${px} py-3`}>
+      {!hidePlay && (
       <button
         onClick={rec.toggle}
         disabled={rec.state === 'loading'}
@@ -211,17 +222,18 @@ export function RecitationBar({ rec }: { rec: Rec }) {
       >
         {rec.state === 'loading' ? <Loader2 size={18} className="animate-spin" /> : playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
       </button>
+      )}
       <div className="min-w-0 flex-1">
-        <div className="text-sm text-paper-dim">
-          {rec.state === 'loading' ? 'يُولَّد الإلقاء…' : rec.state === 'error' ? rec.error : 'إلقاء صوتي'}
+        <div className="truncate text-sm text-paper-dim">
+          {rec.state === 'loading' ? 'يُولَّد الإلقاء…' : rec.state === 'error' ? rec.error : hidePlay ? (playing ? 'يُلقى الآن' : 'استمع من زر التشغيل في الأسفل') : 'إلقاء صوتي'}
         </div>
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/60">
           <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${rec.progress * 100}%` }} />
         </div>
       </div>
-      <label className="flex items-center gap-1 text-xs text-muted" title="سرعة الإلقاء">
+      <label className="flex shrink-0 items-center gap-1 text-xs text-muted" title="سرعة الإلقاء">
         <Gauge size={14} />
-        <select value={rec.speed} onChange={(e) => rec.setSpeed(Number(e.target.value))} className="bg-transparent text-paper-dim outline-none">
+        <select value={rec.speed} onChange={(e) => rec.setSpeed(Number(e.target.value))} aria-label="سرعة الإلقاء" className="bg-transparent text-paper-dim outline-none max-lg:min-h-11">
           <option value={0.8}>متأنٍّ</option>
           <option value={0.92}>معتدل</option>
           <option value={1.05}>سريع</option>
@@ -231,10 +243,10 @@ export function RecitationBar({ rec }: { rec: Rec }) {
   )
 }
 
-function RecordBar({ voice, count, total, onGift }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number; onGift?: () => void }) {
+function RecordBar({ voice, count, total, onGift, px = 'px-6' }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number; onGift?: () => void; px?: string }) {
   const t = `${Math.floor(voice.elapsed / 60)}:${String(Math.floor(voice.elapsed % 60)).padStart(2, '0')}`
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-line/60 px-6 py-3">
+    <div className={`flex flex-wrap items-center gap-3 border-b border-line/60 ${px} py-3`}>
       {voice.state === 'recording' ? (
         <>
           <button onClick={voice.stop} className={`${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="إنهاء التسجيل">
@@ -244,10 +256,10 @@ function RecordBar({ voice, count, total, onGift }: { voice: ReturnType<typeof u
             <span className="me-2 inline-block size-2 animate-pulse rounded-full bg-rose" />
             <span className="text-paper">يسجّل {t}</span>
             <span className="ms-2 text-muted">
-              البيت {(voice.position ?? 0) + 1} من {count}: انتقل للتالي بالزر أو المسافة
+              البيت {(voice.position ?? 0) + 1} من {count}<span className="max-lg:hidden">: انتقل للتالي بالزر أو المسافة</span>
             </span>
           </div>
-          <button onClick={voice.next} className="btn-ghost !py-1.5">
+          <button onClick={voice.next} className="btn-ghost whitespace-nowrap !py-1.5 max-lg:min-h-11">
             <SkipForward size={14} className="-scale-x-100" /> البيت التالي
           </button>
         </>
@@ -258,16 +270,16 @@ function RecordBar({ voice, count, total, onGift }: { voice: ReturnType<typeof u
           </button>
           <div className="min-w-0 flex-1 text-sm text-paper-dim">إلقاؤك جاهز</div>
           {onGift && (
-            <button onClick={onGift} className="btn-gold !px-4 !py-1.5 text-sm">
+            <button onClick={onGift} className="btn-gold whitespace-nowrap !px-4 !py-1.5 text-sm max-lg:min-h-11">
               <Gift size={14} /> أهدِها
             </button>
           )}
           {voice.url && (
-            <a href={voice.url} download={`القصيدة-بصوتي.${voice.take?.blob.type.includes('mp4') ? 'm4a' : 'webm'}`} className="btn-ghost !py-1.5">
+            <a href={voice.url} download={`القصيدة-بصوتي.${voice.take?.blob.type.includes('mp4') ? 'm4a' : 'webm'}`} className="btn-ghost whitespace-nowrap !py-1.5 max-lg:min-h-11">
               <Download size={14} /> تنزيل
             </a>
           )}
-          <button onClick={voice.reset} className="btn-ghost !py-1.5">
+          <button onClick={voice.reset} className="btn-ghost whitespace-nowrap !py-1.5 max-lg:min-h-11">
             <RotateCcw size={14} /> من جديد
           </button>
         </>
