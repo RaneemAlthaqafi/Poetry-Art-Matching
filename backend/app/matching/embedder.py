@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+import queue
 import threading
+from concurrent.futures import Future
 from functools import lru_cache
 
 import numpy as np
@@ -20,6 +22,48 @@ TASK_MOTIF = "Given an Arabic poem, retrieve the Arabic poetic motif it expresse
 
 _model = None
 _lock = threading.Lock()
+_queue: queue.SimpleQueue = queue.SimpleQueue()
+_workers: list[threading.Thread] = []
+MAX_BATCH = 8
+
+
+def _work():
+    while True:
+        items = [_queue.get()]
+        while len(items) < MAX_BATCH:              # whatever else is waiting goes in the same batch
+            try:
+                items.append(_queue.get_nowait())
+            except queue.Empty:
+                break
+        try:
+            vecs = model().encode([t for t, _ in items], batch_size=len(items), normalize_embeddings=True)
+            for (_, f), v in zip(items, vecs):
+                f.set_result(v)
+        except BaseException as e:  # noqa: BLE001 - handed to the waiting requests
+            for _, f in items:
+                if not f.done():
+                    f.set_exception(e)
+
+
+def _encode(texts: list[str]):
+    """Live encodes run on EMBED_CONCURRENCY encoder threads per process (default 2), and texts
+    that arrive together are encoded as one batch. Under a burst of visitors the requests queue
+    here instead of each allocating its own activations at once (16 at once took the API to 6.5 GB),
+    and a batch uses the CPU better than many single encodes fighting for the same cores."""
+    if not _workers:
+        model()                                    # loads under _lock, so before taking it here
+        with _lock:
+            if not _workers:
+                for i in range(max(1, get_settings().embed_concurrency)):
+                    t = threading.Thread(target=_work, name=f"embed-{i}", daemon=True)
+                    t.start()
+                    _workers.append(t)
+    futs = []
+    for t in texts:
+        f: Future = Future()
+        _queue.put((t, f))
+        futs.append(f)
+    return [f.result() for f in futs]
 
 
 def model():
@@ -55,7 +99,7 @@ def embed_motifs(motifs: list[str]) -> np.ndarray:
     """Short motif labels, embedded once and kept: the same few dozen recur across paintings."""
     todo = [m for m in motifs if m not in _motif_cache]
     if todo:
-        for m, v in zip(todo, model().encode(todo, normalize_embeddings=True)):
+        for m, v in zip(todo, _encode(todo)):
             _motif_cache[m] = np.asarray(v, dtype=np.float32)
     return np.stack([_motif_cache[m] for m in motifs])
 
@@ -79,4 +123,4 @@ def embed_query(text: str, raw_poem: bool = False) -> np.ndarray:
 @lru_cache(maxsize=512)   # a poem is embedded once per match, and again when it is matched anew
 def _embed_query(text: str, raw_poem: bool) -> np.ndarray:
     q = _query_text(text, TASK_RAW_POEM if raw_poem else TASK_READING)
-    return np.asarray(model().encode([q], normalize_embeddings=True)[0], dtype=np.float32)
+    return np.asarray(_encode([q])[0], dtype=np.float32)

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     # --- embeddings ------------------------------------------------------------------------------
     embed_model: str = "Qwen/Qwen3-Embedding-0.6B"
+    embed_concurrency: int = 2       # live encodes at once per worker process; the rest wait their turn
 
     # --- matching --------------------------------------------------------------------------------
     retrieve_k: int = 24          # candidates from vector search
