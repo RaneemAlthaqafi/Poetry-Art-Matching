@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, type MatchResult, type Painting, type Poem, type Status } from './api'
 import { GiftDialog } from './components/GiftDialog'
-import { LogoMark, TAGLINE, Wordmark } from './components/Logo'
+import { TAGLINE, Wordmark } from './components/Logo'
 import { Immersive } from './components/Immersive'
 import { MatchView } from './components/MatchView'
 import { MobileShell } from './components/MobileShell'
@@ -147,14 +147,11 @@ export default function App() {
     <MotionConfig reducedMotion="user">
     <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-4 py-7">
-        <div className="flex items-center gap-3">
-          <LogoMark size={60} animated className="-my-1 shrink-0" />
-          <div>
-            <h1 className="text-[2.5rem] leading-[1.8] text-gold">
-              <Wordmark />
-            </h1>
-            <p className="-mt-1 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
-          </div>
+        <div>
+          <h1 className="text-gold">
+            <Wordmark height={68} animated />
+          </h1>
+          <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>
       </header>
 

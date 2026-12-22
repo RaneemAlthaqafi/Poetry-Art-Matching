@@ -15,7 +15,6 @@
 
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-poem: "Amiri", "Noto Naskh Arabic", serif;
-  --font-brand: "Gulzar", "Amiri", serif;   /* Nastaliq: the "hanging" script, for the name only */
 }
 
 @layer base {
@@ -76,12 +75,16 @@
 .pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 .px-safe { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
 
-/* The frame settles under its two nails, once. */
-.logo-hang { animation: logo-hang .9s cubic-bezier(.2, .8, .3, 1) both; }
+/* The word settles on its thread, once: a small swing about the nail. */
+.logo-hang {
+  transform-box: view-box;
+  animation: logo-hang .95s cubic-bezier(.3, .6, .35, 1) both;
+}
 @keyframes logo-hang {
-  0%   { transform: translateY(-5px); opacity: 0; }
-  60%  { transform: translateY(.8px); opacity: 1; }
-  100% { transform: translateY(0); }
+  0%   { transform: rotate(3.2deg); }
+  35%  { transform: rotate(-1.6deg); }
+  68%  { transform: rotate(.6deg); }
+  100% { transform: rotate(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .logo-hang { animation: none; }
