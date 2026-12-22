@@ -2,11 +2,11 @@ import { Check, ChevronDown, CloudRain, Copy, Download, Film, Flame, Mail, Messa
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
-import { api, type Painting, type Poem, type VoiceSettings } from '../api'
+import { api, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
 import { letterLink, sealLetter } from '../gift/letter'
 import { WaxSeal } from './LetterView'
 import { arabicDay, deleteVoice, forgetLink, uploadVoice, type StoredVoice } from '../gift/voice'
-import { canMakeVideo, formats, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
+import { canMakeVideo, formats, prepareVideo, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
 
 type Take = ReturnType<typeof useVoiceRecorder>['take']
@@ -482,10 +482,37 @@ function VideoPanel({
   const canvas = useRef<HTMLCanvasElement>(null)
   const abort = useRef<AbortController | null>(null)
 
+  const [phase, setPhase] = useState<'voice' | 'render'>('render')
+  const startedAt = useRef(0)
   useEffect(() => () => abort.current?.abort(), [])
   useEffect(() => () => {
     if (video) URL.revokeObjectURL(video.url)
   }, [video])
+
+  // everything the clip needs starts loading as soon as this panel opens, while the sender is still
+  // choosing a format and writing a word: the recitation, the painting and the encoder
+  const imageUrl = painting ? `/api/paintings/${encodeURIComponent(painting.id)}/image.jpg` : null
+  const reciteKey = verses.length && !silent && !take ? JSON.stringify([verses.slice(0, 60), speed]) : null
+  const recitation = useRef<{ key: string; p: Promise<{ audio: Blob; segments: Segment[] }> } | null>(null)
+  const loadRecitation = (key: string) => {
+    if (recitation.current?.key !== key) {
+      const p = api.recite(verses.slice(0, 60), speed).then(async (r) => ({ audio: await (await fetch(r.audio_url)).blob(), segments: r.segments }))
+      p.catch(() => {
+        if (recitation.current?.p === p) recitation.current = null // a failed prefetch is retried by the button
+      })
+      recitation.current = { key, p }
+    }
+    return recitation.current.p
+  }
+  useEffect(() => {
+    prepareVideo()
+    if (imageUrl) void fetch(imageUrl).catch(() => {})
+    if (!reciteKey) return
+    // typing in the dedication re-renders this panel; wait for the verses to settle before asking
+    const t = window.setTimeout(() => void loadRecitation(reciteKey).catch(() => {}), 400)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageUrl, reciteKey])
 
   if (!canMakeVideo()) {
     return <p className="mt-5 text-sm leading-7 text-paper-dim">متصفحك لا يدعم صنع المقاطع. جرّب كروم أو سفاري أو فايرفوكس بإصدار حديث، أو أرسلها رسالة.</p>
@@ -517,13 +544,16 @@ function VideoPanel({
         audio = take.blob
         timeline = take.verses.map((vi, k) => ({ verse: poem.verses[vi], start: take.marks[k] ?? 0 }))
       } else {
-        const r = await api.recite(verses.slice(0, 60), speed)
-        audio = await (await fetch(r.audio_url)).blob()
+        setPhase('voice')
+        const r = await loadRecitation(reciteKey!)
+        audio = r.audio
         timeline = verses.slice(0, 60).map((verse, k) => {
-          const starts = r.segments.filter((s) => s.verse === k).map((s) => s.start)
+          const starts = r.segments.filter((s: Segment) => s.verse === k).map((s: Segment) => s.start)
           return { verse, start: k === 0 ? 0 : starts.length ? Math.min(...starts) : Infinity }
         }).filter((t) => t.start !== Infinity)
       }
+      setPhase('render')
+      startedAt.current = performance.now()
       const out = await renderGift(
         {
           format,
@@ -594,9 +624,16 @@ function VideoPanel({
       {state === 'making' && (
         <div className="mt-3">
           <div className="h-1 overflow-hidden rounded-full bg-line/60">
-            <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+            {phase === 'voice' ? (
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-gold/70" />
+            ) : (
+              <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
+            )}
           </div>
-          <p className="mt-2 text-xs text-muted">يُصنع المقطع على جهازك بزمنه الحقيقي، فابقَ في هذه الصفحة حتى يكتمل.</p>
+          <p className="mt-2 flex justify-between gap-3 text-xs text-muted">
+            <span>{phase === 'voice' ? 'نُعِدّ الإلقاء…' : progress < 0.02 ? 'نرسم اللوحة ونكتب الأبيات…' : 'يُصنع المقطع على جهازك، فابقَ في هذه الصفحة حتى يكتمل.'}</span>
+            {phase === 'render' && <Remaining progress={progress} startedAt={startedAt.current} />}
+          </p>
         </div>
       )}
       {error && <p className="mt-3 text-sm text-rose">{error}</p>}
@@ -631,6 +668,13 @@ function VideoPanel({
       )}
     </div>
   )
+}
+
+/** About how long is left, from the pace so far: a number that counts down reads shorter than a bar. */
+function Remaining({ progress, startedAt }: { progress: number; startedAt: number }) {
+  if (progress < 0.05 || !startedAt) return null
+  const left = Math.max(1, Math.round(((performance.now() - startedAt) / 1000) * ((1 - progress) / progress)))
+  return <span className="shrink-0 tabular-nums">{left < 60 ? `${left.toLocaleString('ar-EG')} ث` : `${Math.ceil(left / 60).toLocaleString('ar-EG')} د`}</span>
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

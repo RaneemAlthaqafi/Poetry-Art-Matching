@@ -1,10 +1,12 @@
-import { AmbienceSound, Particles, type Ambience } from '../ambience'
+import { AmbienceSound, Particles, scheduleAmbience, type Ambience } from '../ambience'
 import type { Verse } from '../api'
 
 /**
  * The gift clip, made entirely in the browser: the painting drawn on a canvas with a slow drift, the
  * verse being recited written over it, rain or embers on top, and the voice mixed with the ambience.
- * The canvas and the mixed sound are recorded together with MediaRecorder, so nothing is uploaded.
+ * Where the browser can encode video itself (WebCodecs), frames are encoded as fast as they can be
+ * drawn, a minute of clip in a few seconds; elsewhere the canvas and the mixed sound are recorded in
+ * real time with MediaRecorder. Either way nothing is uploaded.
  */
 export type FormatId = 'story' | 'reel' | 'post' | 'youtube' | 'device'
 
@@ -69,6 +71,47 @@ function pickMime() {
 
 export function canMakeVideo() {
   return typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream && !!pickMime()
+}
+
+const FPS = 30
+
+/** The container the fast path can write here: MP4 (H.264 + AAC) where the browser encodes both;
+ * WebM only where real-time recording would give WebM anyway, so going fast never costs MP4. */
+async function fastKind(w: number, h: number): Promise<'mp4' | 'webm' | null> {
+  if (typeof VideoEncoder === 'undefined' || typeof AudioEncoder === 'undefined' || typeof OfflineAudioContext === 'undefined') return null
+  try {
+    const { canEncode } = await import('./encode')
+    if (await canEncode('mp4', w, h)) return 'mp4'
+    const recorder = typeof MediaRecorder !== 'undefined' ? pickMime() : ''
+    if (!recorder.startsWith('video/mp4') && (await canEncode('webm', w, h))) return 'webm'
+  } catch {
+    /* no fast path: record in real time */
+  }
+  return null
+}
+
+/** Load the encoder ahead of time (the gift panel opens long before the button is pressed). */
+export function prepareVideo() {
+  if (typeof VideoEncoder !== 'undefined') void import('./encode').catch(() => {})
+}
+
+async function encodeFast(
+  kind: 'mp4' | 'webm',
+  canvas: HTMLCanvasElement,
+  total: number,
+  draw: (t: number, step: number) => void,
+  mix: (ac: OfflineAudioContext) => void,
+  onProgress: (p: number) => void,
+  signal: AbortSignal,
+): Promise<GiftVideo> {
+  const { encode } = await import('./encode')
+  const sr = 48000
+  const oac = new OfflineAudioContext({ numberOfChannels: 2, length: Math.ceil(sr * total), sampleRate: sr })
+  mix(oac)
+  const sound = await oac.startRendering()
+  // particles move as far per video frame as they would in two screen frames
+  const blob = await encode(kind, canvas, sound, total, FPS, (t) => draw(t, 60 / FPS), onProgress, signal)
+  return { blob, ext: kind, seconds: total }
 }
 
 function loadImage(src: string) {
@@ -144,33 +187,43 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     ctx.strokeRect(52 * u, 52 * u, W - 104 * u, H - 104 * u)
   }
 
+  // what never moves (the blurred backdrop and the painting's shadow) is drawn once and reused:
+  // a 28 px blur and a 50 px shadow over the whole frame were most of each frame's cost
+  let still: HTMLCanvasElement | null = null
+  const box = !hasVerses
+    ? { x: 70 * u, y: 170 * u, w: W - 140 * u, h: H - 400 * u }
+    : portrait
+      ? { x: 70 * u, y: 150 * u, w: W - 140 * u, h: H * 0.5 }
+      : { x: W * 0.47, y: 70 * u, w: W * 0.5, h: H - 140 * u }
+
   const drawPainting = (t: number) => {
     if (!img) return drawBackdrop(t)
-    // a blurred, darkened copy fills the frame; the painting itself sits whole on top of it
-    const cover = Math.max(W / img.width, H / img.height) * 1.1
-    ctx.save()
-    ctx.filter = 'blur(28px) brightness(0.45)'
-    ctx.drawImage(img, (W - img.width * cover) / 2, (H - img.height * cover) / 2, img.width * cover, img.height * cover)
-    ctx.restore()
-    ctx.fillStyle = 'rgba(10, 8, 6, 0.35)'
-    ctx.fillRect(0, 0, W, H)
-
-    const box = !hasVerses
-      ? { x: 70 * u, y: 170 * u, w: W - 140 * u, h: H - 400 * u }
-      : portrait
-        ? { x: 70 * u, y: 150 * u, w: W - 140 * u, h: H * 0.5 }
-        : { x: W * 0.47, y: 70 * u, w: W * 0.5, h: H - 140 * u }
     const fit = Math.min(box.w / img.width, box.h / img.height)
     const pw = img.width * fit
     const ph = img.height * fit
     const px = box.x + (box.w - pw) / 2
     const py = box.y + (box.h - ph) / 2
-    ctx.save()
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'
-    ctx.shadowBlur = 50 * u
-    ctx.fillStyle = '#000'
-    ctx.fillRect(px, py, pw, ph)
-    ctx.restore()
+    if (!still) {
+      still = document.createElement('canvas')
+      still.width = W
+      still.height = H
+      const s = still.getContext('2d')!
+      // a blurred, darkened copy fills the frame; the painting itself sits whole on top of it
+      const cover = Math.max(W / img.width, H / img.height) * 1.1
+      s.save()
+      s.filter = 'blur(28px) brightness(0.45)'
+      s.drawImage(img, (W - img.width * cover) / 2, (H - img.height * cover) / 2, img.width * cover, img.height * cover)
+      s.restore()
+      s.fillStyle = 'rgba(10, 8, 6, 0.35)'
+      s.fillRect(0, 0, W, H)
+      s.save()
+      s.shadowColor = 'rgba(0,0,0,0.6)'
+      s.shadowBlur = 50 * u
+      s.fillStyle = '#000'
+      s.fillRect(px, py, pw, ph)
+      s.restore()
+    }
+    ctx.drawImage(still, 0, 0)
     ctx.save()
     ctx.beginPath()
     ctx.rect(px, py, pw, ph)
@@ -215,7 +268,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     ctx.restore()
   }
 
-  const drawFrame = (t: number) => {
+  const drawFrame = (t: number, step = 1) => {
     ctx.clearRect(0, 0, W, H)
     drawPainting(t)
     ctx.textAlign = 'center'
@@ -246,7 +299,7 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     text('مُعلَّقة', col.x, foot, 22 * u, '#d6b26e', 'sans', '500')
     ctx.restore()
 
-    particles.draw(ctx, W, H, fx, 1.6 * u)
+    particles.draw(ctx, W, H, fx, 1.6 * u, step)
 
     // the dedication opens the clip, the signature closes it
     const card = (alpha: number, lines: { s: string; size: number; color: string; font?: string }[]) => {
@@ -283,7 +336,35 @@ export async function renderGift(input: GiftInput, onProgress: (p: number) => vo
     card(ease((t - (total - OUTRO)) / 0.8), outro)
   }
 
-  // -- record ----------------------------------------------------------------------------------
+  // -- fast: encode frame by frame, the sound mixed offline ---------------------------------------
+  const fast = await fastKind(W, H)
+  if (fast) {
+    try {
+      const out = await encodeFast(fast, canvas, total, drawFrame, (oac) => {
+        for (const k of fx) scheduleAmbience(oac, oac.destination, k, k === 'rain' ? 0.25 : 0.3, total - 1.2)
+        if (voice) {
+          const src = oac.createBufferSource()
+          src.buffer = voice
+          const gain = oac.createGain()
+          src.connect(gain).connect(oac.destination)
+          src.start(INTRO, 0, voiceLen)
+          gain.gain.setValueAtTime(1, INTRO + voiceLen - 0.6)
+          gain.gain.linearRampToValueAtTime(0, INTRO + voiceLen)
+        }
+      }, onProgress, signal)
+      void ac.close()
+      return out
+    } catch (e) {
+      if (signal.aborted) {
+        void ac.close()
+        throw new DOMException('aborted', 'AbortError')
+      }
+      console.warn('fast video encoding failed, recording in real time instead', e)
+      onProgress(0)
+    }
+  }
+
+  // -- record in real time ---------------------------------------------------------------------
   const mime = pickMime()
   const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()])
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 160_000 })
