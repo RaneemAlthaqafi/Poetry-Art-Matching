@@ -87,8 +87,8 @@ export default function App() {
   return (
     <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
       <header className="flex flex-wrap items-center justify-between gap-4 py-7">
-        <div className="flex items-center gap-3">
-          <LogoMark size={52} />
+        <div className="flex items-center gap-1.5">
+          <LogoMark size={60} animated className="-my-1 shrink-0" />
           <div>
             <h1 className="text-[2.5rem] leading-[1.8] text-gold">
               <Wordmark />
