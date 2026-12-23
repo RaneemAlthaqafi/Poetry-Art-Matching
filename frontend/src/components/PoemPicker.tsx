@@ -32,7 +32,7 @@ export function PoemPicker({
 
   const tabs: { id: Tab; label: string; icon: typeof Search }[] = [
     { id: 'diwan', label: 'المكتبة', icon: BookOpen },
-    { id: 'samples', label: 'بأصواتهم', icon: Feather },
+    { id: 'samples', label: 'بأصوات حقيقية', icon: Feather },
     { id: 'write', label: 'قصيدتك', icon: PenLine },
   ]
 
@@ -52,7 +52,7 @@ export function PoemPicker({
             onWrite={write}
             more={
               <div className="mt-5 divide-y divide-line/40 border-t border-line/40 short:mt-3">
-                <Way icon={<Feather size={18} />} title="اسمعها بأصواتهم" hint="أم كلثوم، محمود درويش، نزار قباني، وغيرهم" onClick={() => setTab('samples')} />
+                <Way icon={<Feather size={18} />} title="مختارات بأصوات حقيقية" hint="محمود درويش، نزار قباني، الجواهري، وغيرهم" onClick={() => setTab('samples')} />
                 <Way icon={<PenLine size={18} />} title="اكتب قصيدتك أو كلماتك" hint="نعلّق لها لوحة، أو تهديها كما هي" onClick={() => setTab('write')} />
               </div>
             }
@@ -388,11 +388,13 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   const [all, setAll] = useState(false)
   const kinds = [
     ['all', 'الكل'],
-    ['sung', 'مغنّاة'],
     ['poet', 'بصوت الشاعر'],
     ['recited', 'إلقاء'],
+    ['sung', 'مغنّاة'],
   ] as const
-  const list = samples.filter((p) => kind === 'all' || p.recordings?.[0]?.kind === kind)
+  // the poets' own voices lead, then the reciters, then the sung ones (the order within each is kept)
+  const rank = (p: Poem) => ({ poet: 0, recited: 1, sung: 2 })[p.recordings?.[0]?.kind as 'poet' | 'recited' | 'sung'] ?? 3
+  const list = samples.filter((p) => kind === 'all' || p.recordings?.[0]?.kind === kind).sort((a, b) => rank(a) - rank(b))
   const shown = all ? list : list.slice(0, 8)
   return (
     <>
