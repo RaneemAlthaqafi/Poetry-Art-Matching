@@ -258,8 +258,12 @@ def cache_query_embeddings(texts: list[tuple[str, bool]]):
 
 
 # -- methods: named overrides of the matching settings ------------------------------------------------
+# Every method but "live" is the baseline plus its overrides, so the names keep their meaning
+# after the defaults change.
+BASELINE = {"reading_weight": 0.5, "hub_weight": 0.25, "contradiction_penalty": 0.0}
 METHODS: dict[str, dict] = {
-    "live": {},
+    "live": {},                                      # the current defaults
+    "base": BASELINE,                                # the settings before scripts/eval_judge.py
     "raw": {"use_reading": False},                   # the 4 s timeout fallback: raw poem only
     # mood/genre cross-check of the two readings (app/matching/scoring.py)
     "contra03": {"contradiction_penalty": 0.03},
@@ -380,7 +384,7 @@ def main():
     paintings = m.index.paintings
     picks = {}
     for name in args.methods:
-        ov = METHODS[name]
+        ov = METHODS[name] if name == "live" else {**BASELINE, **METHODS[name]}
         t0 = time.perf_counter()
         picks[name] = {p["id"]: pick(m, p, p["reading"], ov) for p in judged + rand}
         log.info("%s picked in %.1f ms/poem", name, 1000 * (time.perf_counter() - t0) / len(judged + rand))
