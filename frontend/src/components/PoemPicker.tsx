@@ -388,12 +388,12 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   const [all, setAll] = useState(false)
   const kinds = [
     ['all', 'الكل'],
-    ['poet', 'بصوت الشاعر'],
     ['recited', 'إلقاء'],
+    ['poet', 'بصوت الشاعر'],
     ['sung', 'مغنّاة'],
   ] as const
-  // the poets' own voices lead, then the reciters, then the sung ones (the order within each is kept)
-  const rank = (p: Poem) => ({ poet: 0, recited: 1, sung: 2 })[p.recordings?.[0]?.kind as 'poet' | 'recited' | 'sung'] ?? 3
+  // the recited classics lead, then the poets' own voices, then the sung ones (the order within each is kept)
+  const rank = (p: Poem) => ({ recited: 0, poet: 1, sung: 2 })[p.recordings?.[0]?.kind as 'poet' | 'recited' | 'sung'] ?? 3
   const list = samples.filter((p) => kind === 'all' || p.recordings?.[0]?.kind === kind).sort((a, b) => rank(a) - rank(b))
   const shown = all ? list : list.slice(0, 8)
   return (
