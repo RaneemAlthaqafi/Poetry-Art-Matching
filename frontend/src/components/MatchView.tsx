@@ -112,8 +112,9 @@ export function MatchView({
 
   return (
     <div className="space-y-4">
-      <div className="panel overflow-hidden">
-        <Hero painting={painting} onImmersive={onImmersive} maxHeight="62vh" />
+      {/* each newly matched painting is hung afresh; choosing among the close ones only cross-fades */}
+      <div key={result.painting.id} className="panel hang-in overflow-hidden">
+        <Hero painting={painting} onImmersive={onImmersive} maxHeight="62vh" steady />
 
         {/* one action row under the painting, as under a post: the next step first */}
         <div className="flex items-center gap-2 border-b border-line/60 px-6 py-3">
@@ -144,15 +145,15 @@ export function MatchView({
 
 /** The painting, in a box sized from its own proportions before the image arrives, so nothing jumps
  *  when it loads; a new painting cross-fades over the old one. */
-function Hero({ painting, onImmersive, maxHeight }: { painting: Painting; onImmersive: () => void; maxHeight: string }) {
+function Hero({ painting, onImmersive, maxHeight, steady = false }: { painting: Painting; onImmersive: () => void; maxHeight: string; /** desktop: the stage never gets shorter than a landscape, and glides to a new painting's height */ steady?: boolean }) {
   const ratio = painting.width && painting.height ? painting.height / painting.width : null
   return (
     <div className="@container">
       {/* the painting opens full screen, like any photo: one gesture, no extra button */}
       <button
         onClick={onImmersive}
-        className="group relative block w-full cursor-zoom-in overflow-hidden bg-black/40"
-        style={ratio ? { height: `min(${maxHeight}, calc(100cqw * ${ratio.toFixed(4)}))` } : undefined}
+        className={`group relative block w-full cursor-zoom-in overflow-hidden bg-black/40${steady ? ' transition-[height] duration-500 ease-out' : ''}`}
+        style={ratio ? { height: steady ? `clamp(38vh, calc(100cqw * ${ratio.toFixed(4)}), ${maxHeight})` : `min(${maxHeight}, calc(100cqw * ${ratio.toFixed(4)}))` } : undefined}
         aria-label="اعرض اللوحة بملء الشاشة مع الإلقاء"
       >
         <AnimatePresence initial={false}>

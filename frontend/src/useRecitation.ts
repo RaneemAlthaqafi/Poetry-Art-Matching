@@ -13,6 +13,8 @@ export function useRecitation(verses: Verse[] | null) {
   const [progress, setProgress] = useState(0)
   const [speed, setSpeed] = useState(0.92)
   const [error, setError] = useState<string | null>(null)
+  // a verse asked for before the audio exists: playback starts from it once it arrives
+  const pending = useRef<number | null>(null)
 
   const key = verses ? JSON.stringify([verses, speed]) : ''
 
@@ -66,6 +68,9 @@ export function useRecitation(verses: Verse[] | null) {
       }
       audio.current = el
       loadedFor.current = key
+      const from = pending.current === null ? undefined : rec.segments.find((s) => s.verse === pending.current)
+      pending.current = null
+      if (from) el.currentTime = from.start
       await el.play()
       setState('playing')
     } catch (e) {
@@ -74,5 +79,42 @@ export function useRecitation(verses: Verse[] | null) {
     }
   }, [verses, speed, key])
 
-  return { state, active, progress, speed, setSpeed, toggle, stop, error }
+  /** Jump to a verse: at once when the recitation is loaded, otherwise it starts from that verse. */
+  const seek = useCallback(
+    (verse: number) => {
+      if (!verses?.length) return
+      const v = Math.max(0, Math.min(verses.length - 1, verse))
+      const a = audio.current
+      if (a && loadedFor.current === key) {
+        const seg = segments.current.find((s) => s.verse === v)
+        if (!seg) return
+        a.currentTime = seg.start
+        setActive({ verse: seg.verse, part: seg.part })
+        if (a.paused) void a.play().then(() => setState('playing')).catch(() => {})
+        return
+      }
+      if (state === 'loading') return
+      pending.current = v
+      void toggle()
+    },
+    [verses, key, state, toggle],
+  )
+
+  /** The next verse (1) or the one before (-1), from wherever the voice is now. */
+  const step = useCallback(
+    (delta: number) => {
+      const a = audio.current
+      if (!a || loadedFor.current !== key) {
+        if (delta > 0) seek(0)
+        return
+      }
+      const t = a.currentTime
+      let verse = 0
+      for (const s of segments.current) if (s.start <= t + 0.05) verse = Math.max(verse, s.verse)
+      seek(verse + delta)
+    },
+    [key, seek],
+  )
+
+  return { state, active, progress, speed, setSpeed, toggle, stop, seek, step, error }
 }

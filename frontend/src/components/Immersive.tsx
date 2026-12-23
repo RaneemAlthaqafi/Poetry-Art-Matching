@@ -71,15 +71,38 @@ export function Immersive({
     const onKey = (e: KeyboardEvent) => {
       // a dialog opened over the full screen (the gift) owns the keyboard while it is open
       if (document.querySelector('[role=dialog]')) return
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' || e.code === 'KeyF') onClose()
       if (e.key === ' ') {
         e.preventDefault()
         player.toggle()
       }
+      // left is forward, as the verses read
+      if (e.key === 'ArrowLeft') player.step?.(1)
+      if (e.key === 'ArrowRight') player.step?.(-1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, player])
+
+  const [wide] = useState(() => matchMedia('(min-width: 1024px) and (pointer: fine)').matches)
+  // desktop: «full screen» is the whole screen, the browser's bars included; leaving it (Esc) closes the view
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const root = document.documentElement
+    if (!wide || !root.requestFullscreen || document.fullscreenElement) return
+    let entered = false
+    const onChange = () => {
+      if (document.fullscreenElement) entered = true
+      else if (entered && !document.querySelector('[role=dialog]')) close.current()
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    root.requestFullscreen().catch(() => {})
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (entered && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    }
+  }, [wide])
 
   const vi = player.active?.verse ?? (!player.playing && !player.loading ? player.firstVerse : null)
   const verse = vi !== null ? poem.verses[vi] : null
@@ -147,6 +170,18 @@ export function Immersive({
           {player.kind === 'voice' && (
             <p className="flex items-center gap-1.5 text-xs text-paper-dim">
               <Mic size={12} className="text-gold" /> بصوتك
+            </p>
+          )}
+          {wide && (
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-paper-dim/70">
+              <span className="key">مسافة</span> {player.playing ? 'إيقاف مؤقت' : 'استماع'}
+              {player.step && (
+                <>
+                  <span className="key ms-2">←</span>
+                  <span className="key">→</span> بين الأبيات
+                </>
+              )}
+              <span className="key ms-2">Esc</span> خروج
             </p>
           )}
         </div>

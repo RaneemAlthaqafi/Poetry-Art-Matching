@@ -89,3 +89,35 @@
 @media (prefers-reduced-motion: reduce) {
   .logo-hang { animation: none; }
 }
+
+/* ---- desktop only (lg and up): nothing below changes the phone ---- */
+@media (min-width: 1024px) {
+  /* whoever moves with the keyboard sees where they are */
+  :focus-visible { outline: 2px solid rgb(214 178 110 / 0.85); outline-offset: 2px; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+  select:focus-visible { border-color: rgb(214 178 110 / 0.7); }
+
+  /* the poem beside its painting: hemistichs keep to one line (PoemView measures and sets --fit) */
+  .verse-fit .verse { transition-property: color, opacity, text-shadow; }
+  .verse-fit .grid > .verse { font-size: calc(1.35rem * var(--fit, 1)); white-space: nowrap; }
+  .verse-fit[data-wrap] .grid > .verse { white-space: normal; }
+
+  /* a new painting is hung: it settles on its nail, once, as the wordmark does */
+  .hang-in { transform-origin: 50% -40px; animation: hang-in 1.1s cubic-bezier(.3, .6, .35, 1) both; }
+
+  /* the gift, as it will be opened, stands beside the form that writes it */
+  [role="dialog"] > .panel:has(> .gift-preview) { position: relative; margin-inline-end: 21.5rem; }
+  .gift-preview { position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 1.25rem); width: 20.25rem; }
+
+  .key { @apply inline-grid h-5 min-w-5 place-items-center rounded border border-line px-1 font-sans text-[10px] leading-none text-paper-dim; }
+}
+@keyframes hang-in {
+  0%   { transform: translateY(-14px) rotate(1.3deg); opacity: 0; }
+  30%  { opacity: 1; }
+  45%  { transform: translateY(0) rotate(-.6deg); }
+  72%  { transform: rotate(.25deg); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hang-in { animation: none; }
+}

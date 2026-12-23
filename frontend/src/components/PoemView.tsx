@@ -1,5 +1,5 @@
 import { Check, Download, ExternalLink, Gauge, Gift, Loader2, Mic, Music, Pause, Play, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Poem, Recording } from '../api'
 import type { useRecitation } from '../useRecitation'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
@@ -34,10 +34,12 @@ export function PoemView({
   const count = selected.size
 
   const recordings = poem.recordings ?? []
+  // the wide screen has room to say whose voice the recording is, instead of «the archive»
+  const archive = recordings.length === 1 ? whoseVoice(recordings[0]) : `تسجيلات بأصوات حقيقية (${recordings.length.toLocaleString('ar-EG')})`
   const tabs = [
     ['listen', mobile ? 'الإلقاء' : 'استمع للإلقاء', Volume2],
     ['record', mobile ? 'بصوتك' : 'ألقِها بصوتك', Mic],
-    ...(recordings.length ? [['original', mobile ? 'الأرشيف' : 'من الأرشيف', Music] as const] : []),
+    ...(recordings.length ? [['original', mobile ? 'الأرشيف' : archive, Music] as const] : []),
   ] as const
 
   const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
@@ -49,11 +51,69 @@ export function PoemView({
     setSelected(next)
   }
 
+  // desktop, while the recitation plays: the verse being heard stays lit and the others step back,
+  // as the lines of a song do (the last heard verse holds through the short silences between two)
+  const heard = useRef<number | null>(null)
+  if (rec.active) heard.current = rec.active.verse
+  else if (rec.state !== 'playing') heard.current = null
+  const following = !mobile && mode === 'listen' && rec.state === 'playing' && heard.current !== null
+
   const verseClass = (vi: number, pi: number) => {
-    if (mode === 'listen') return rec.active?.verse === vi && rec.active.part === pi ? 'verse-active' : ''
+    if (mode === 'listen') {
+      if (rec.active?.verse === vi && rec.active.part === pi) return 'verse-active'
+      return following && heard.current !== vi ? 'opacity-55' : ''
+    }
+    if (mode === 'original') return '' // a real recording is of the whole poem, whatever was chosen for one's own
     if (voice.activeVerse === vi) return 'verse-active'
     return selected.has(vi) ? '' : 'opacity-30'
   }
+
+  // desktop: the poem scrolls inside its own panel, so the verse being heard is kept in the middle of
+  // it (the panel's scroll, never the page's)
+  const list = useRef<HTMLDivElement>(null)
+  const current = mode === 'listen' ? (rec.active?.verse ?? null) : voice.activeVerse
+  useEffect(() => {
+    const box = list.current
+    if (mobile || !box || current === null) return
+    const row = box.children[current] as HTMLElement | undefined
+    if (!row) return
+    const top = row.offsetTop - (box.clientHeight - row.offsetHeight) / 2
+    box.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [mobile, current])
+  useEffect(() => {
+    if (!mobile) list.current?.scrollTo({ top: 0 })
+  }, [mobile, poem])
+
+  // desktop: a hemistich that is a little too long for its column shrinks the poem's letters slightly
+  // rather than dropping its last word onto a line of its own
+  useLayoutEffect(() => {
+    const box = list.current
+    if (mobile || !box || !twoCol) return
+    let width = -1
+    const fit = () => {
+      if (box.clientWidth === width) return
+      width = box.clientWidth
+      box.style.setProperty('--fit', '1')
+      delete box.dataset.wrap
+      let need = 1
+      for (const p of box.querySelectorAll<HTMLElement>('.grid > .verse')) need = Math.max(need, p.scrollWidth / Math.max(1, p.clientWidth))
+      if (need > 1.3) box.dataset.wrap = ''
+      else box.style.setProperty('--fit', (1 / need).toFixed(3))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    void document.fonts?.ready.then(() => {
+      width = -1
+      fit()
+    })
+    return () => {
+      ro.disconnect()
+      box.style.removeProperty('--fit')
+      delete box.dataset.wrap
+    }
+  }, [mobile, twoCol, poem, canSelect])
+  const seekable = !mobile && mode === 'listen'
 
   return (
     <article className={mobile ? '' : 'panel overflow-hidden'}>
@@ -79,10 +139,10 @@ export function PoemView({
             aria-selected={mode === m}
             onClick={() => setMode(m)}
             className={`flex items-center gap-1.5 whitespace-nowrap text-sm transition ${
-              mobile ? 'h-10 flex-1 justify-center rounded-full' : 'rounded-t-lg px-3 py-2'
+              mobile ? 'h-10 flex-1 justify-center rounded-full' : 'min-w-0 rounded-t-lg px-3 py-2'
             } ${mode === m ? (mobile ? 'bg-ink-3 text-paper' : 'bg-ink-2 text-paper') : 'text-muted hover:text-paper-dim'}`}
           >
-            <Icon size={14} className={mode === m ? 'text-gold' : ''} /> {label}
+            <Icon size={14} className={`${mobile ? '' : 'shrink-0 '}${mode === m ? 'text-gold' : ''}`} /> {mobile ? label : <span className="truncate">{label}</span>}
           </button>
         ))}
       </div>
@@ -90,17 +150,24 @@ export function PoemView({
       {mode === 'original' && recordings.length ? (
         <OriginalBar key={poem.id} recordings={recordings} px={px} />
       ) : mode === 'record' ? (
-        <RecordBar voice={voice} count={count} total={poem.verses.length} onGift={onGift} px={px} />
+        <RecordBar
+          voice={voice}
+          count={count}
+          total={poem.verses.length}
+          onGift={onGift}
+          px={px}
+          onAll={mobile ? undefined : (all) => setSelected(new Set(all ? poem.verses.map((_, i) => i) : []))}
+        />
       ) : (
-        <RecitationBar rec={rec} px={px} hidePlay={mobile} />
+        <RecitationBar rec={rec} px={px} hidePlay={mobile} total={mobile ? undefined : poem.verses.length} />
       )}
 
-      <div className={mobile ? 'py-4' : 'scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5'}>
+      <div ref={list} className={mobile ? 'py-4' : 'verse-fit scrollbar-thin relative max-h-[52vh] overflow-y-auto px-6 py-5'}>
         {poem.verses.map((v, vi) => (
           <div
             key={vi}
-            onClick={() => toggleVerse(vi)}
-            className={`relative rounded-lg transition ${canSelect ? 'cursor-pointer pr-7 hover:bg-ink-3/60' : ''}`}
+            onClick={() => (seekable ? rec.seek(vi) : toggleVerse(vi))}
+            className={`relative rounded-lg transition ${canSelect ? 'cursor-pointer pr-7 hover:bg-ink-3/60' : seekable ? 'cursor-pointer hover:bg-ink-3/40' : ''}`}
           >
             {canSelect && (
               <span
@@ -140,11 +207,13 @@ export function PoemView({
 
 /** The poem in a real voice. Only a thumbnail until the reader presses play, so YouTube's player
  *  (and its cookies) never load for anyone who does not ask for it. */
+const whoseVoice = (x: Recording) => ({ poet: `بصوت ${x.performer}`, sung: `غناء ${x.performer}`, recited: `إلقاء ${x.performer}` })[x.kind]
+
 function OriginalBar({ recordings, px = 'px-6' }: { recordings: Recording[]; px?: string }) {
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
   const r = recordings[Math.min(i, recordings.length - 1)]
-  const who = (x: Recording) => ({ poet: `بصوت ${x.performer}`, sung: `غناء ${x.performer}`, recited: `إلقاء ${x.performer}` })[x.kind]
+  const who = whoseVoice
   const src = `https://www.youtube-nocookie.com/embed/${r.video}?autoplay=1&rel=0&start=${r.start ?? 0}`
   return (
     <div className={`border-b border-line/60 ${px} py-3`}>
@@ -209,8 +278,9 @@ function OriginalBar({ recordings, px = 'px-6' }: { recordings: Recording[]; px?
 
 const roundBtn = 'grid size-11 lg:size-10 shrink-0 place-items-center rounded-full transition disabled:opacity-50'
 
-export function RecitationBar({ rec, px = 'px-6', hidePlay = false }: { rec: Rec; px?: string; hidePlay?: boolean }) {
+export function RecitationBar({ rec, px = 'px-6', hidePlay = false, total }: { rec: Rec; px?: string; hidePlay?: boolean; /** desktop: the number of verses, for the bar that says in words what it does */ total?: number }) {
   const playing = rec.state === 'playing'
+  if (total !== undefined) return <ListenBar rec={rec} total={total} />
   return (
     <div className={`flex items-center gap-3 border-b border-line/60 ${px} py-3`}>
       {!hidePlay && (
@@ -243,24 +313,71 @@ export function RecitationBar({ rec, px = 'px-6', hidePlay = false }: { rec: Rec
   )
 }
 
-function RecordBar({ voice, count, total, onGift, px = 'px-6' }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number; onGift?: () => void; px?: string }) {
+/** Desktop: listening in words. One labelled button, what is being heard, and the pace by name. */
+function ListenBar({ rec, total }: { rec: Rec; total: number }) {
+  const n = (k: number) => k.toLocaleString('ar-EG')
+  // the verse last heard, kept through the short silences between two verses and while paused
+  const at = useRef<number | null>(null)
+  if (rec.active) at.current = rec.active.verse
+  else if (rec.state === 'idle' || rec.state === 'error') at.current = null
+  const verse = at.current
+  const label = { idle: 'استمع', loading: 'يُجهَّز…', playing: 'إيقاف مؤقت', paused: 'تابع الاستماع', error: 'حاول مجدداً' }[rec.state]
+  const status =
+    rec.state === 'loading'
+      ? 'يُولَّد الإلقاء، لحظات…'
+      : rec.state === 'error'
+        ? rec.error
+        : rec.state === 'idle' || verse === null
+          ? 'إلقاء القصيدة كاملة، أو انقر بيتاً لتسمع منه'
+          : `${rec.state === 'paused' ? 'متوقف عند البيت' : 'البيت'} ${n(verse + 1)} من ${n(total)}`
+  return (
+    <div className="flex items-center gap-3 border-b border-line/60 px-6 py-3">
+      <button onClick={rec.toggle} disabled={rec.state === 'loading'} className="btn-gold min-w-[8.75rem] shrink-0 !px-4 !py-2 text-sm">
+        {rec.state === 'loading' ? <Loader2 size={16} className="animate-spin" /> : rec.state === 'playing' ? <Pause size={16} /> : <Play size={16} />}
+        {label}
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className={`truncate text-sm ${rec.state === 'error' ? 'text-rose' : 'text-paper-dim'}`}>{status}</div>
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/60" role="progressbar" aria-label="ما سُمع من القصيدة" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(rec.progress * 100)}>
+          <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${rec.progress * 100}%` }} />
+        </div>
+        <span className="sr-only" aria-live="polite">
+          {{ idle: '', loading: 'يُولَّد الإلقاء', playing: 'بدأ الإلقاء', paused: 'توقف الإلقاء مؤقتاً', error: rec.error ?? '' }[rec.state]}
+        </span>
+      </div>
+      <label className="flex shrink-0 items-center gap-1 text-xs text-muted">
+        السرعة
+        <select value={rec.speed} onChange={(e) => rec.setSpeed(Number(e.target.value))} className="rounded-full border border-line bg-ink px-2 py-1 text-paper-dim outline-none transition hover:border-gold/50">
+          <option value={0.8}>متأنٍّ</option>
+          <option value={0.92}>معتدل</option>
+          <option value={1.05}>سريع</option>
+        </select>
+      </label>
+    </div>
+  )
+}
+
+function RecordBar({ voice, count, total, onGift, px = 'px-6', onAll }: { voice: ReturnType<typeof useVoiceRecorder>; count: number; total: number; onGift?: () => void; px?: string; /** desktop: choose every verse, or none, in one press */ onAll?: (all: boolean) => void }) {
   const t = `${Math.floor(voice.elapsed / 60)}:${String(Math.floor(voice.elapsed % 60)).padStart(2, '0')}`
+  const desktop = !!onAll
   return (
     <div className={`flex flex-wrap items-center gap-3 border-b border-line/60 ${px} py-3`}>
       {voice.state === 'recording' ? (
         <>
-          <button onClick={voice.stop} className={`${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="إنهاء التسجيل">
-            <Square size={16} fill="currentColor" />
+          <button onClick={voice.stop} className={desktop ? 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-rose px-4 py-2 text-sm font-medium text-ink transition hover:opacity-90' : `${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="إنهاء التسجيل">
+            <Square size={desktop ? 13 : 16} fill="currentColor" />
+            {desktop && 'أنهِ التسجيل'}
           </button>
           <div className="min-w-0 flex-1 text-sm">
             <span className="me-2 inline-block size-2 animate-pulse rounded-full bg-rose" />
             <span className="text-paper">يسجّل {t}</span>
             <span className="ms-2 text-muted">
-              البيت {(voice.position ?? 0) + 1} من {count}<span className="max-lg:hidden">: انتقل للتالي بالزر أو المسافة</span>
+              البيت {(voice.position ?? 0) + 1} من {count}{!desktop && <span className="max-lg:hidden">: انتقل للتالي بالزر أو المسافة</span>}
             </span>
           </div>
           <button onClick={voice.next} className="btn-ghost whitespace-nowrap !py-1.5 max-lg:min-h-11">
             <SkipForward size={14} className="-scale-x-100" /> البيت التالي
+            {desktop && <span className="key">مسافة</span>}
           </button>
         </>
       ) : voice.state === 'recorded' || voice.state === 'playing' ? (
@@ -285,18 +402,28 @@ function RecordBar({ voice, count, total, onGift, px = 'px-6' }: { voice: Return
         </>
       ) : (
         <>
-          <button onClick={voice.start} disabled={!count} className={`${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="ابدأ التسجيل">
-            <Mic size={18} />
+          <button onClick={voice.start} disabled={!count} className={desktop ? 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-rose px-4 py-2 text-sm font-medium text-ink transition hover:opacity-90 disabled:opacity-50' : `${roundBtn} bg-rose text-ink hover:opacity-90`} aria-label="ابدأ التسجيل">
+            <Mic size={desktop ? 16 : 18} />
+            {desktop && 'ابدأ التسجيل'}
           </button>
           <div className="min-w-0 flex-1 text-sm text-paper-dim">
             {voice.error ? (
               <span className="text-rose">{voice.error}</span>
+            ) : desktop ? (
+              <>
+                ستُلقي {count === total ? 'القصيدة كاملة' : `${count.toLocaleString('ar-EG')} من ${total.toLocaleString('ar-EG')} بيتاً`}. انقر بيتاً لتتركه أو تعيده.
+              </>
             ) : (
               <>
                 اختر الأبيات بالنقر عليها ({count} من {total})، ثم ابدأ وألقِ على رتمك
               </>
             )}
           </div>
+          {onAll && !voice.error && (
+            <button onClick={() => onAll(count !== total)} className="shrink-0 whitespace-nowrap text-xs text-gold/80 underline-offset-4 transition hover:text-gold hover:underline">
+              {count === total ? 'أزل التحديد لأختار أبياتاً' : 'حدِّد القصيدة كاملة'}
+            </button>
+          )}
         </>
       )}
     </div>

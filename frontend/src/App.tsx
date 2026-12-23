@@ -1,6 +1,6 @@
 import { BookOpen, ChevronDown, Gift, MailOpen, Wand2 } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { api, preloadPainting, SIZES, type MatchResult, type Painting, type Poem, type Status } from './api'
 
 import { LogoLoader, TAGLINE, Wordmark } from './components/Logo'
@@ -68,6 +68,42 @@ export default function App({ active = true }: { active?: boolean }) {
       document.documentElement.style.overflow = ''
     }
   }, [immersive])
+
+  // desktop: the keyboard does what the eye expects. Space listens and pauses, the arrows move between
+  // verses (left is forward, as the page reads), F fills the screen, and / goes to the search.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (!desktop || !active || immersive || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+    if (document.querySelector('[role=dialog]')) return
+    const at = e.target as HTMLElement
+    if (at.closest?.('input, textarea, select, [contenteditable], [role=radiogroup], iframe')) return
+    if (e.code === 'Slash') {
+      e.preventDefault()
+      setPickerOpen(true)
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('form[role=search] input')?.focus())
+      return
+    }
+    if (!poem || voice.state === 'recording') return
+    if (e.code === 'Space') {
+      if (mode === 'original' || (mode === 'record' && player.kind !== 'voice')) return
+      // a button reached with Tab keeps its own Space; one merely left focused by a click does not
+      const control = at.closest?.<HTMLElement>('button, a, summary')
+      if (control?.matches(':focus-visible')) return
+      e.preventDefault()
+      control?.blur()
+      player.toggle()
+    } else if (e.code === 'KeyF' && painting && !withheld) {
+      setImmersive(true)
+    } else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && mode === 'listen') {
+      e.preventDefault()
+      rec.step(e.code === 'ArrowLeft' ? 1 : -1)
+    }
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
 
   const pick = (p: Poem) => {
     setPoem(p)
@@ -187,22 +223,32 @@ export default function App({ active = true }: { active?: boolean }) {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
-      <header className="flex flex-wrap items-center justify-between gap-4 py-7">
+    <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16 2xl:max-w-[96rem]">
+      <header className="flex flex-wrap items-center justify-between gap-4 py-7 [@media(max-height:800px)]:py-4">
         <div>
           <h1 className="text-gold">
-            <Wordmark height={68} animated />
+            <Wordmark height={68} animated className="[@media(max-height:800px)]:h-[52px]" />
           </h1>
           <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>
-        {status?.wall !== false && (
-          <Link to={WALL} className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-paper-dim transition hover:text-gold">
-            <MailOpen size={16} className="text-gold/80" /> الإهداءات
-          </Link>
-        )}
+        <div className="relative">
+          {status?.wall !== false && (
+            <Link to={WALL} className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-paper-dim transition hover:text-gold">
+              <MailOpen size={16} className="text-gold/80" /> الإهداءات
+            </Link>
+          )}
+          {poem && painting && !withheld && (
+            <p className="absolute end-0 top-full mt-1 flex items-center gap-1.5 whitespace-nowrap px-3 text-[11px] text-muted" aria-label="اختصارات لوحة المفاتيح: المسافة للاستماع والإيقاف، السهمان للبيت التالي والسابق، حرف F لملء الشاشة">
+              <span className="key">مسافة</span> استماع
+              <span className="key ms-2">←</span>
+              <span className="key">→</span> بين الأبيات
+              <span className="key ms-2">F</span> ملء الشاشة
+            </p>
+          )}
+        </div>
       </header>
 
-      <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <main className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {poem && !pickerOpen ? (
             <button
@@ -257,6 +303,14 @@ export default function App({ active = true }: { active?: boolean }) {
                     نقرأ صور القصيدة ومشاعرها، ثم نتأمل أشهر لوحات العالم لنختار أقربها إلى روحها، ونخبرك بما
                     يجمع بينهما.
                   </p>
+                  <ol className="mt-7 flex items-start justify-center gap-6 whitespace-nowrap text-xs leading-5 text-paper-dim">
+                    {['اختر قصيدة', 'استمع إليها أو ألقِها بصوتك', 'أهدِها لمن تحب'].map((step, k) => (
+                      <li key={step} className="flex flex-col items-center gap-1.5">
+                        <span className="grid size-6 place-items-center rounded-full border border-gold/50 font-poem text-sm text-gold">{(k + 1).toLocaleString('ar-EG')}</span>
+                        {step}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               </motion.div>
             )}
