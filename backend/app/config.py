@@ -36,12 +36,16 @@ class Settings(BaseSettings):
     rerank_k: int = 6             # candidates shown to the VLM for the final choice
     # weights of the painting's three views (reading, Arabic verses, motifs) against the poem
     view_weights: list[float] = [0.7, 0.3, 0.0]
-    reading_weight: float = 0.5
+    # the LLM reading of the poem leads; the raw poem still counts (scripts/eval_judge.py: 0.8 beat 0.5,
+    # judged 1-5 by two VLMs on 70 poems of ten genres, and spread the picks over more paintings)
+    reading_weight: float = 0.8
     tag_weight: float = 1.0          # bonus for labels the poem and painting share
     tag_cap: float = 0.05            # ...capped in total, so broad labels cannot stack (see engine.scores)
-    hub_weight: float = 0.25         # CSLS: hubs step back, nothing is lifted (scripts/hubness.py)
+    hub_weight: float = 0.75         # CSLS: hubs step back, nothing is lifted (scripts/hubness.py)
     recent_penalty: float = 0.01     # paintings this visitor saw lately: a tie-break only (median top-1/top-2 gap is 0.012)
     horse_penalty: float = 0.06      # horse and rider paintings, unless the poem speaks of horses or battle
+    contradiction_penalty: float = 0.06  # painting mood/genre contradicting the poem's (scoring.py)
+    register_bonus: float = 0.0          # shared mood/genre register: no gain over shared labels, off
     hide_religious_art: bool = True   # scenes of prophets, Christ, saints: see engine.py
     # Live LLM steps. Off by default: free quotas run out under load, and the local match does not
     # need them. When on, they fail fast on a quota error and the local result is used.
