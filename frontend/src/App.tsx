@@ -1,6 +1,6 @@
 import { BookOpen, ChevronDown, Gift, MailOpen, Wand2 } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { api, preloadPainting, SIZES, type MatchResult, type Painting, type Poem, type Status } from './api'
 
 import { LogoLoader, TAGLINE, Wordmark } from './components/Logo'
@@ -70,6 +70,47 @@ export default function App({ active = true }: { active?: boolean }) {
       document.documentElement.style.overflow = ''
     }
   }, [immersive])
+
+  // desktop: the keyboard does what the eye expects. Space listens and pauses, the arrows move between
+  // verses (left is forward, as the page reads), F enlarges the painting, and / goes to the search.
+  // Each key is written on the control it presses (the listen button, the verse steppers, the painting).
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (!desktop || !active || immersive || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+    if (document.querySelector('[role=dialog]')) return
+    const at = e.target as HTMLElement
+    if (at.closest?.('input, textarea, select, [contenteditable], [role=radiogroup], iframe')) return
+    if (e.code === 'Slash') {
+      e.preventDefault()
+      setPickerOpen(true)
+      // at once when the search is already on the page, so nothing typed straight after is lost
+      const box = () => document.querySelector<HTMLInputElement>('form[role=search] input')
+      const open = box()
+      if (open) open.focus()
+      else requestAnimationFrame(() => box()?.focus())
+      return
+    }
+    if (!poem || voice.state === 'recording') return
+    if (e.code === 'Space') {
+      if (mode === 'original' || (mode === 'record' && player.kind !== 'voice')) return
+      // a button reached with Tab keeps its own Space; one merely left focused by a click does not
+      const control = at.closest?.<HTMLElement>('button, a, summary')
+      if (control?.matches(':focus-visible')) return
+      e.preventDefault()
+      control?.blur()
+      player.toggle()
+    } else if (e.code === 'KeyF' && painting && !withheld) {
+      setImmersive(true)
+    } else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && mode === 'listen') {
+      e.preventDefault()
+      rec.step(e.code === 'ArrowLeft' ? 1 : -1)
+    }
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
 
   const pick = (p: Poem) => {
     setPoem(p)
@@ -203,11 +244,11 @@ export default function App({ active = true }: { active?: boolean }) {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16">
-      <header className="flex flex-wrap items-center justify-between gap-4 py-7">
+    <div className="mx-auto min-h-screen max-w-7xl px-5 pb-16 2xl:max-w-[96rem]">
+      <header className="flex flex-wrap items-center justify-between gap-4 py-7 [@media(max-height:800px)]:py-4">
         <div>
           <h1 className="text-gold">
-            <Wordmark height={68} animated />
+            <Wordmark height={68} animated className="[@media(max-height:800px)]:h-[52px]" />
           </h1>
           <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>
@@ -218,7 +259,7 @@ export default function App({ active = true }: { active?: boolean }) {
         )}
       </header>
 
-      <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <main className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {poem && !pickerOpen ? (
             <button
@@ -268,11 +309,19 @@ export default function App({ active = true }: { active?: boolean }) {
               <motion.div key="empty" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
                 <div className="max-w-sm">
                   <Wand2 className="mx-auto text-gold/70" size={30} />
-                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
+                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونعلّق لها لوحتها</p>
                   <p className="mt-3 text-sm leading-7 text-muted">
                     نقرأ صور القصيدة ومشاعرها، ثم نتأمل أشهر لوحات العالم لنختار أقربها إلى روحها، ونخبرك بما
                     يجمع بينهما.
                   </p>
+                  <ol className="mt-7 flex items-start justify-center gap-6 whitespace-nowrap text-xs leading-5 text-paper-dim">
+                    {['اختر قصيدة', 'استمع إليها أو سجّلها بصوتك', 'أهدِها لمن تحب'].map((step, k) => (
+                      <li key={step} className="flex flex-col items-center gap-1.5">
+                        <span className="grid size-6 place-items-center rounded-full border border-gold/50 font-poem text-sm text-gold">{(k + 1).toLocaleString('ar-EG')}</span>
+                        {step}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               </motion.div>
             )}

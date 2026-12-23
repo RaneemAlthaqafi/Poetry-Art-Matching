@@ -67,19 +67,43 @@ export function Immersive({
     sound.current.setVolume(k, v)
   }
 
+  const [wide] = useState(() => matchMedia('(min-width: 1024px) and (pointer: fine)').matches)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // a dialog opened over the full screen (the gift) owns the keyboard while it is open
       if (document.querySelector('[role=dialog]')) return
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' || (wide && e.code === 'KeyF')) onClose()
       if (e.key === ' ') {
         e.preventDefault()
         player.toggle()
       }
+      if (!wide) return
+      // left is forward, as the verses read
+      if (e.key === 'ArrowLeft') player.step?.(1)
+      if (e.key === 'ArrowRight') player.step?.(-1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, player])
+  }, [onClose, player, wide])
+
+  // desktop: «full screen» is the whole screen, the browser's bars included; leaving it (Esc) closes the view
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const root = document.documentElement
+    if (!wide || !root.requestFullscreen || document.fullscreenElement) return
+    let entered = false
+    const onChange = () => {
+      if (document.fullscreenElement) entered = true
+      else if (entered && !document.querySelector('[role=dialog]')) close.current()
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    root.requestFullscreen().catch(() => {})
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (entered && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    }
+  }, [wide])
 
   const vi = player.active?.verse ?? (!player.playing && !player.loading ? player.firstVerse : null)
   const verse = vi !== null ? poem.verses[vi] : null
@@ -149,6 +173,18 @@ export function Immersive({
               <Mic size={12} className="text-gold" /> بصوتك
             </p>
           )}
+          {wide && (
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-paper-dim/70">
+              <span className="key">مسافة</span> {player.playing ? 'أوقف' : 'استمع'}
+              {player.step && (
+                <>
+                  <span className="key ms-2">←</span>
+                  <span className="key">→</span> بين الأبيات
+                </>
+              )}
+              <span className="key ms-2">Esc</span> خروج
+            </p>
+          )}
         </div>
         {/* phone: the two things to do, named, under the thumb */}
         <div className="pointer-events-auto mt-5 flex justify-center gap-2 lg:hidden">
@@ -194,7 +230,7 @@ export function Immersive({
               }`}
               aria-pressed={ambience.has(k)}
             >
-              <Icon size={16} /> <span className="lg:hidden">صوت </span>
+              <Icon size={16} /> <span className={wide ? undefined : 'lg:hidden'}>صوت </span>
               {label}
             </button>
             {ambience.has(k) && (

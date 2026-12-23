@@ -50,7 +50,7 @@ export function MatchView({
 
   const strip = all.length > 1 && (
     <div>
-      <p className="mb-2 text-xs text-muted">لوحات قريبة من روح القصيدة</p>
+      <p className="mb-2 text-xs text-muted">لوحات أخرى قريبة من القصيدة، اختر منها</p>
       <div className="grid grid-cols-5 gap-2">
         {all.map((p) => (
           <button
@@ -75,8 +75,9 @@ export function MatchView({
 
   return (
     <div className="space-y-4">
-      <div className="panel overflow-hidden">
-        <Hero painting={painting} onImmersive={onImmersive} maxHeight="62vh" />
+      {/* each newly matched painting is hung afresh; choosing among the close ones only cross-fades */}
+      <div key={result.painting.id} className="panel hang-in overflow-hidden">
+        <Hero painting={painting} onImmersive={onImmersive} maxHeight="62vh" steady />
 
         {/* one action row under the painting, as under a post: the next step first */}
         <div className="flex items-center gap-2 border-b border-line/60 px-6 py-3">
@@ -107,16 +108,17 @@ export function MatchView({
 
 /** The painting, in a box sized from its own proportions before the image arrives, so nothing jumps
  *  when it loads; a new painting cross-fades over the old one. */
-function Hero({ painting, onImmersive, maxHeight }: { painting: Painting; onImmersive: () => void; maxHeight: string }) {
+function Hero({ painting, onImmersive, maxHeight, steady = false }: { painting: Painting; onImmersive: () => void; maxHeight: string; /** desktop: the stage never gets shorter than a landscape, and glides to a new painting's height */ steady?: boolean }) {
   const ratio = painting.width && painting.height ? painting.height / painting.width : null
   return (
     <div className="@container">
       {/* the painting opens full screen, like any photo: one gesture, no extra button */}
       <button
         onClick={onImmersive}
-        className="group relative block w-full cursor-zoom-in overflow-hidden bg-black/40"
-        style={ratio ? { height: `min(${maxHeight}, calc(100cqw * ${ratio.toFixed(4)}))` } : undefined}
-        aria-label="اعرض اللوحة بملء الشاشة مع الإلقاء"
+        className={`group relative block w-full cursor-zoom-in overflow-hidden bg-black/40${steady ? ' transition-[height] duration-500 ease-out' : ''}`}
+        style={ratio ? { height: steady ? `clamp(38vh, calc(100cqw * ${ratio.toFixed(4)}), ${maxHeight})` : `min(${maxHeight}, calc(100cqw * ${ratio.toFixed(4)}))` } : undefined}
+        aria-label="كبّر اللوحة واستمع للإلقاء فوقها"
+        aria-keyshortcuts="F"
       >
         <AnimatePresence initial={false}>
           <motion.img
@@ -140,7 +142,10 @@ function Hero({ painting, onImmersive, maxHeight }: { painting: Painting; onImme
           />
         </AnimatePresence>
         <span className="absolute bottom-3 left-3 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-ink/70 px-3 py-1.5 text-xs text-paper backdrop-blur transition group-hover:bg-ink">
-          <Maximize2 size={13} /> ملء الشاشة
+          <Maximize2 size={13} /> كبّر اللوحة
+          <span className="key" aria-hidden>
+            F
+          </span>
         </span>
       </button>
     </div>

@@ -11,6 +11,8 @@ export type Player = {
   active: { verse: number; part: number } | null
   /** verse shown before playback starts */
   firstVerse: number
+  /** to the next verse (1) or the one before (-1); only the site's recitation can */
+  step?: (delta: number) => void
 }
 
 export function choosePlayer(
@@ -37,5 +39,6 @@ export function choosePlayer(
     toggle: rec.toggle,
     active: rec.active,
     firstVerse: 0,
+    step: rec.step,
   }
 }

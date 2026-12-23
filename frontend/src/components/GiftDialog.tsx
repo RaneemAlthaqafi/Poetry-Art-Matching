@@ -5,7 +5,8 @@ import type { Ambience } from '../ambience'
 import { api, parseVerses, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
 import { letterLink, sealLetter } from '../gift/letter'
 import { judge, NOBODY, type Recipient } from '../gift/recipient'
-import { RecipientField } from './Recipient'
+import { GiftPreview } from './GiftPreview'
+import { RecipientField, RecipientName } from './Recipient'
 import { WaxSeal } from './LetterView'
 import { arabicDay, deleteVoice, forgetLink, uploadVoice, type StoredVoice } from '../gift/voice'
 import { canMakeVideo, formats, prepareVideo, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
@@ -130,15 +131,13 @@ export function GiftDialog({
   const seal = sealLetter(sealInput, sealLetter(from))
   const summary = [
     own ? (art ? 'مع لوحة' : 'على ورقة قديمة') : { both: 'القصيدة واللوحة', poem: 'القصيدة وحدها', painting: 'اللوحة وحدها' }[content],
-    withPoem && !focused ? { voice: 'بصوتك', tts: phone ? 'إلقاء آلي' : 'الإلقاء الآلي', none: phone ? 'بلا صوت' : 'بلا إلقاء' }[useVoice ? 'voice' : sound === 'voice' ? 'tts' : sound] : null,
+    withPoem && !focused ? { voice: 'بصوتك', tts: 'إلقاء آلي', none: 'بلا صوت' }[useVoice ? 'voice' : sound === 'voice' ? 'tts' : sound] : null,
     focused
       ? null
       : fx.size
-        ? (phone ? 'صوت ' : '') + [...fx].map((k) => (k === 'rain' ? 'مطر' : 'نار')).join(' و')
-        : phone
-          ? 'بلا صوت في الخلفية'
-          : 'بلا أجواء',
-    kind === 'letter' ? (phone ? `ختم شمع بحرف «${seal}»` : `الختم «${seal}»`) : null,
+        ? 'صوت ' + [...fx].map((k) => (k === 'rain' ? 'مطر' : 'نار')).join(' و')
+        : 'بلا صوت في الخلفية',
+    kind === 'letter' ? `ختم شمع بحرف «${seal}»` : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -152,6 +151,12 @@ export function GiftDialog({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // desktop: the gift as it will be opened stands beside the form, and the first field is ready to type in
+  const [wide] = useState(() => matchMedia('(min-width: 1024px) and (pointer: fine)').matches)
+  useEffect(() => {
+    if (wide && !own) document.querySelector<HTMLInputElement>('[role=dialog] input')?.focus()
+  }, [wide, own])
 
   const toggleFx = (k: Ambience) => {
     const next = new Set(fx)
@@ -212,7 +217,7 @@ export function GiftDialog({
         </Row>
       ) : (
         painting && (
-          <Row label={phone ? 'ماذا تهدي؟' : 'الهدية'} stack={phone}>
+          <Row label="ماذا تهدي؟" stack={phone}>
             {(
               [
                 ['both', 'القصيدة واللوحة'],
@@ -228,7 +233,7 @@ export function GiftDialog({
         )
       )}
       {withPoem && !focused && (
-        <Row label={phone ? 'الصوت' : 'الإلقاء'} stack={phone}>
+        <Row label="الصوت" stack={phone}>
           {!take && !own && onRecord && (
             <button onClick={onRecord} className="chip transition">
               <Mic size={12} className="text-rose" /> سجّلها بصوتك
@@ -237,8 +242,8 @@ export function GiftDialog({
           {(
             [
               ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
-              ['tts', phone ? 'إلقاء آلي' : 'الإلقاء الآلي', Volume2],
-              ['none', phone ? 'بلا صوت' : 'بلا إلقاء', VolumeX],
+              ['tts', 'إلقاء آلي', Volume2],
+              ['none', 'بلا صوت', VolumeX],
             ] as const
           ).map(([k, label, Icon]) => (
             <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
@@ -248,11 +253,11 @@ export function GiftDialog({
         </Row>
       )}
       {!focused && (
-        <Row label={phone ? 'صوت في الخلفية' : 'الأجواء'} stack={phone}>
+        <Row label="صوت في الخلفية" stack={phone}>
           {(
             [
-              ['rain', phone ? 'مطر خفيف' : 'مطر', CloudRain],
-              ['fire', phone ? 'نار موقد' : 'نار', Flame],
+              ['rain', 'مطر خفيف', CloudRain],
+              ['fire', 'نار موقد', Flame],
             ] as const
           ).map(([k, label, Icon]) => (
             <button key={k} onClick={() => toggleFx(k)} aria-pressed={fx.has(k)} className={`chip transition ${fx.has(k) ? '!border-gold text-gold' : 'hover:text-paper'}`}>
@@ -262,7 +267,7 @@ export function GiftDialog({
         </Row>
       )}
       {kind === 'letter' && (
-        <Row label={phone ? 'ختم الشمع' : 'الختم'} stack={phone}>
+        <Row label="ختم الشمع" stack={phone}>
           <WaxSeal letter={seal} className="size-9 shrink-0" />
           <input
             value={sealInput}
@@ -272,7 +277,7 @@ export function GiftDialog({
             aria-label="الحرف على ختم الرسالة"
             className="block h-10 w-14 rounded-xl border border-line bg-ink/60 px-2 text-center font-poem text-lg text-paper outline-none placeholder:text-muted focus:border-gold/60"
           />
-          <span className="min-w-0 flex-1 text-muted">{phone ? 'حرف واحد يُطبع على الشمع الأحمر الذي يُغلق الرسالة.' : 'حرف يُطبع على الشمع.'}</span>
+          <span className="min-w-0 flex-1 text-muted">حرف واحد يُطبع على الشمع الأحمر الذي يُغلق الرسالة.</span>
         </Row>
       )}
     </>
@@ -298,7 +303,6 @@ export function GiftDialog({
         voices={voices}
         wall={wall}
         pub={pub}
-        onPub={setPub}
         phone={phone}
         onPublished={(p) => {
           if (own) sessionStorage.removeItem(DRAFT)
@@ -321,12 +325,26 @@ export function GiftDialog({
       />
     )
 
+  // how it arrives: one choice of three, the same words on both screens
+  const how = kind === 'video' ? 'video' : pub ? 'public' : 'private'
+  const choose = (h: 'private' | 'public' | 'video') => {
+    setKind(h === 'video' ? 'video' : 'letter')
+    setPub(h === 'public')
+  }
+  const ways = [
+    ['private', 'رسالة خاصّة', 'رابط لمن تهديه وحده', Lock],
+    ...(wall ? [['public', 'إهداء عامّ', 'يُعلَّق في صفحة الإهداءات ويقرؤه الجميع', Megaphone] as const] : []),
+    ...(focused ? [] : [['video', 'مقطع فيديو', 'تحفظه في جهازك وتنشره حيث تشاء', Film] as const]),
+  ] as const
+  const subtitle = (
+    <>
+      {own ? 'كلماتك أنت، على ورقة قديمة مختومة.' : withPoem && `«${poem.title}»`}
+      {!own && withPoem && art && ' مع '}
+      {!own && art && `لوحة ${art.title_ar || art.title}`}
+    </>
+  )
+
   if (phone) {
-    const how = kind === 'video' ? 'video' : pub ? 'public' : 'private'
-    const choose = (h: 'private' | 'public' | 'video') => {
-      setKind(h === 'video' ? 'video' : 'letter')
-      setPub(h === 'public')
-    }
     const done = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && e.currentTarget.blur()
     const extras = [from.trim() && `من ${from.trim()}`, message.trim() && 'مع كلمة منك'].filter(Boolean).join(' · ')
     const fromField = (
@@ -352,11 +370,7 @@ export function GiftDialog({
             </div>
           </div>
           <div className="px-safe pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))]">
-            <p className="truncate text-sm text-muted">
-              {own ? 'كلماتك أنت، على ورقة قديمة مختومة.' : withPoem && `«${poem.title}»`}
-              {!own && withPoem && art && ' مع '}
-              {!own && art && `لوحة ${art.title_ar || art.title}`}
-            </p>
+            <p className="truncate text-sm text-muted">{subtitle}</p>
 
             {ownBlock}
 
@@ -404,13 +418,7 @@ export function GiftDialog({
 
             <div role="radiogroup" aria-label="كيف تصل الهدية" className="mt-5">
               <p className="text-sm text-paper-dim">كيف تصل؟</p>
-              {(
-                [
-                  ['private', 'رسالة خاصّة', 'رابط لمن تهديه وحده', Lock],
-                  ...(wall ? [['public', 'إهداء عامّ', 'يُعلَّق في صفحة الإهداءات ويقرؤه الجميع', Megaphone] as const] : []),
-                  ...(focused ? [] : [['video', 'مقطع فيديو', 'تحفظه في جهازك وتنشره حيث تشاء', Film] as const]),
-                ] as const
-              ).map(([id, title, hint, Icon]) => (
+              {ways.map(([id, title, hint, Icon]) => (
                 <button key={id} role="radio" aria-checked={how === id} onClick={() => choose(id)} className="flex min-h-14 w-full items-center gap-3 py-1 text-start">
                   <span className={`grid size-5 shrink-0 place-items-center rounded-full border-2 transition ${how === id ? 'border-gold' : 'border-line'}`}>
                     {how === id && <span className="size-2.5 rounded-full bg-gold" />}
@@ -448,14 +456,24 @@ export function GiftDialog({
         className="panel my-6 w-full min-w-0 max-w-xl !bg-ink-2 p-6 max-lg:my-0 max-lg:max-w-none max-lg:rounded-b-none max-lg:px-5 max-lg:pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))]"
         onClick={(e) => e.stopPropagation()}
       >
+        {wide && (
+          <GiftPreview
+            kind={kind}
+            pub={pub}
+            to={pub && kind === 'letter' && recipient.kind === 'handle' ? recipient.handle && <RecipientName to={recipient.handle} kind="handle" platform={recipient.platform} /> : to.trim()}
+            from={from.trim()}
+            message={message.trim()}
+            title={verses.length ? poem.title : ''}
+            poet={verses.length ? poem.poet : ''}
+            verses={verses}
+            painting={art}
+            seal={seal}
+          />
+        )}
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="font-poem text-3xl text-paper">{heading}</h2>
-            <p className="mt-1 truncate text-sm text-muted">
-              {own ? 'قصيدتك أو كلماتك، بلا قصيدة ولا لوحة.' : withPoem && `«${poem.title}»`}
-              {!own && withPoem && art && ' مع '}
-              {!own && art && `لوحة ${art.title_ar || art.title}`}
-            </p>
+            <p className="mt-1 truncate text-sm text-muted">{subtitle}</p>
           </div>
           <button onClick={onClose} className="-me-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-ink-3 hover:text-paper lg:m-0 lg:size-9" aria-label="إغلاق">
             <X size={18} />
@@ -468,21 +486,21 @@ export function GiftDialog({
         <div className="mt-4 grid grid-cols-2 gap-3">
           {pub && kind === 'letter' ? (
             <div className="col-span-2">
-              <RecipientField label="إلى" value={recipient} onChange={setRecipient} />
+              <RecipientField label="لمن تهديها؟" value={recipient} onChange={setRecipient} />
             </div>
           ) : (
             <label className="text-xs text-paper-dim">
-              إلى
+              لمن تهديها؟
               <input value={to} onChange={(e) => setRecipient({ ...recipient, name: e.target.value.slice(0, 40) })} placeholder="اسم من تهديه" className={`${input} mt-1`} />
             </label>
           )}
           <label className={`text-xs text-paper-dim ${pub && kind === 'letter' ? 'col-span-2' : ''}`}>
-            من <span className="text-muted">(اختياري)</span>
-            <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 40))} placeholder="اسمك" className={`${input} mt-1`} />
+            اسمك <span className="text-muted">(اختياري)</span>
+            <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 40))} placeholder="يظهر في آخر الهدية" className={`${input} mt-1`} />
           </label>
           {!own && (
             <label className="col-span-2 text-xs text-paper-dim">
-              كلمة الإهداء <span className="text-muted">(اختيارية)</span>
+              كلمة منك <span className="text-muted">(اختيارية)</span>
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value.slice(0, 280))}
@@ -494,33 +512,11 @@ export function GiftDialog({
           )}
         </div>
 
-        {/* 3. how: a letter unless they say otherwise */}
-        {!focused && (
-          <div role="tablist" aria-label="طريقة الإهداء" className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-ink p-1">
-            {(
-              [
-                ['letter', 'رسالة بختم الشمع', Mail],
-                ['video', 'مقطع فيديو', Film],
-              ] as const
-            ).map(([k, label, Icon]) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={kind === k}
-                onClick={() => setKind(k)}
-                className={`flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm transition lg:h-10 ${kind === k ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
-              >
-                <Icon size={15} className={kind === k ? 'text-gold' : ''} /> {label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* 4. the rest has good defaults: folded, with what is chosen written on the fold */}
-        <details className="group mt-3 rounded-xl border border-line/70">
+        {/* 3. the rest has good defaults: folded, with what is chosen written on the fold */}
+        <details className="group mt-4 rounded-xl border border-line/70">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-xs text-paper-dim">
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 text-paper">تخصيص</span>
+              <span className="shrink-0 text-paper">شكل الهدية</span>
               <span className="truncate text-[11px] text-muted">{summary}</span>
             </span>
             <ChevronDown size={14} className="shrink-0 transition group-open:rotate-180" />
@@ -529,6 +525,27 @@ export function GiftDialog({
             {rows}
           </div>
         </details>
+
+        {/* 4. how it arrives: one choice, in the phone's words; what each means is said under it */}
+        {ways.length > 1 && (
+          <div className="mt-4">
+            <p id="gift-how" className="text-xs text-paper-dim">كيف تصل؟</p>
+            <div role="radiogroup" aria-labelledby="gift-how" className={`mt-1.5 grid gap-1 rounded-full bg-ink p-1 ${ways.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {ways.map(([id, title, hint, Icon]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={how === id}
+                  title={hint}
+                  onClick={() => choose(id)}
+                  className={`flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm transition ${how === id ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
+                >
+                  <Icon size={15} className={how === id ? 'text-gold' : ''} /> {title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {panel}
       </motion.div>
@@ -554,7 +571,6 @@ function LetterPanel({
   voices,
   wall,
   pub,
-  onPub,
   phone = false,
   onPublished,
 }: {
@@ -578,7 +594,6 @@ function LetterPanel({
   voices: VoiceSettings | null
   wall: boolean
   pub: boolean
-  onPub: (on: boolean) => void
   /** phone: private or public is chosen above, and the one way to send comes first */
   phone?: boolean
   onPublished: (p: Published) => void
@@ -725,37 +740,16 @@ function LetterPanel({
       setPubError('تعذّر الحذف الآن')
     }
   }
-  const canShare = 'share' in navigator
+  // a desktop sends by copying the link; the system's share sheet is offered beside it, not instead
+  const wide = matchMedia('(min-width: 1024px) and (pointer: fine)').matches
+  const canShare = 'share' in navigator && !wide
 
   const btn = phone
     ? 'flex h-11 items-center justify-center gap-1.5 whitespace-nowrap text-[0.8125rem] text-paper-dim active:text-gold aria-disabled:opacity-40'
     : 'btn-ghost !justify-center !py-2 text-sm max-lg:min-h-11'
   return (
-    <div className={phone ? 'mt-3 flex flex-col' : 'mt-4'}>
-      {wall && !phone && (
-        <div role="radiogroup" aria-label="من يقرأ الإهداء" className="grid grid-cols-2 gap-1 rounded-3xl bg-ink p-1">
-          {(
-            [
-              [false, 'خاصّ', 'رابط لمن تهديه', Lock],
-              [true, 'عامّ', 'في صفحة الإهداءات', Megaphone],
-            ] as const
-          ).map(([value, label, hint, Icon]) => (
-            <button
-              key={label}
-              role="radio"
-              aria-checked={pub === value}
-              onClick={() => onPub(value)}
-              className={`flex min-h-12 flex-col items-center justify-center rounded-[1.25rem] px-2 py-1.5 transition ${pub === value ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
-            >
-              <span className="flex items-center gap-1.5 whitespace-nowrap text-sm">
-                <Icon size={14} className={pub === value ? 'text-gold' : ''} /> {label}
-              </span>
-              <span className="whitespace-nowrap text-[11px] leading-4 opacity-75">{hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <p className={`text-xs leading-6 text-muted ${phone ? (pub ? '' : 'order-last mt-3 text-center') : wall ? 'mt-2' : ''}`}>
+    <div className={phone ? 'mt-3 flex flex-col' : 'mt-2'}>
+      <p className={`text-xs leading-6 text-muted ${phone ? (pub ? '' : 'order-last mt-3 text-center') : ''}`}>
         {pub ? (
           <>
             يقرؤها كل زائر، وتظهر لمن يبحث عن {recipient.kind === 'handle' ? 'معرّف' : 'اسم'} من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
@@ -862,11 +856,11 @@ function LetterPanel({
         <div className={phone ? `mt-3 grid ${canShare ? 'grid-cols-4' : 'grid-cols-3'} gap-x-1 gap-y-1.5` : 'mt-3 grid grid-cols-3 gap-2'}>
           {canShare ? (
             <button onClick={share} disabled={!link} className={`${phone ? 'col-span-full h-13' : 'col-span-3 h-12'} text-base btn-gold !py-0`}>
-              <Share2 size={16} /> {phone ? 'أرسل الهدية' : 'أرسل الرسالة'}
+              <Share2 size={16} /> أرسل الهدية
             </button>
           ) : (
             <button onClick={copy} disabled={!link} className={`${phone ? 'col-span-full h-13' : 'col-span-3 h-12'} text-base btn-gold !py-0`}>
-              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'نُسخ الرابط، أرسله لمن تحب' : 'انسخ رابط الرسالة'}
+              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'نُسخ الرابط، أرسله لمن تحب' : 'انسخ رابط الهدية'}
             </button>
           )}
           {canShare && (
@@ -876,7 +870,7 @@ function LetterPanel({
           )}
           {(phone || !canShare) && (
             <a href={link ?? undefined} target="_blank" rel="noreferrer" className={btn}>
-              <Eye size={14} /> {phone ? 'عاينها' : 'معاينة'}
+              <Eye size={14} /> عاينها
             </a>
           )}
           <a href={link ? `https://wa.me/?text=${encodeURIComponent(`${note}\n${link}`)}` : undefined} target="_blank" rel="noreferrer" className={btn}>
@@ -886,6 +880,12 @@ function LetterPanel({
             <Mail size={14} /> بريد
           </a>
         </div>
+      )}
+
+      {!pub && wide && 'share' in navigator && (
+        <button onClick={share} disabled={!link} className="mx-auto mt-2 block text-xs text-muted underline-offset-4 transition hover:text-gold hover:underline disabled:opacity-40">
+          أو شاركها عبر تطبيقات جهازك
+        </button>
       )}
 
       {!phone && !pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}
@@ -1163,7 +1163,7 @@ function Remaining({ progress, startedAt }: { progress: number; startedAt: numbe
 function Row({ label, stack = false, children }: { label: string; stack?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className={stack ? 'w-full text-paper-dim' : 'w-14 shrink-0 text-muted'}>{label}</span>
+      <span className={stack ? 'w-full text-paper-dim' : 'w-24 shrink-0 text-muted'}>{label}</span>
       {children}
     </div>
   )

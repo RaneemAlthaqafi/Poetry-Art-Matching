@@ -240,7 +240,7 @@ function Card({ d }: { d: Dedication }) {
   const lines = d.verses.length ? d.verses : d.message ? d.message.split('\n').slice(0, 3).map((l) => [l]) : []
   return (
     <article
-      className={`relative mb-4 break-inside-avoid overflow-hidden rounded-2xl border transition ${art ? 'border-line/70 bg-ink-2 hover:border-gold/50' : 'border-[#8a6a3a]/40 hover:border-gold'}`}
+      className={`relative mb-4 break-inside-avoid overflow-hidden rounded-2xl border transition lg:duration-300 lg:hover:-translate-y-0.5 lg:hover:shadow-[0_18px_40px_-18px_rgb(0_0_0/0.9)] ${art ? 'border-line/70 bg-ink-2 hover:border-gold/50' : 'border-[#8a6a3a]/40 hover:border-gold'}`}
       style={art ? undefined : PARCHMENT}
     >
       {art && (
