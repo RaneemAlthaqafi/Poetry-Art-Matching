@@ -65,7 +65,7 @@ function Wall() {
         setNext(r.next)
         setTotal(r.total)
       })
-      .catch((e) => mine === ticket.current && setError(e instanceof Error ? e.message : 'تعذّر تحميل الإهداءات'))
+      .catch((e) => mine === ticket.current && setError(e instanceof Error ? e.message : 'تعذَّر تحميل الإهداءات'))
       .finally(() => mine === ticket.current && setBusy(false))
   }, [key])
 
@@ -125,7 +125,7 @@ function Wall() {
       <main className="px-safe pb-32 lg:px-5 lg:pb-16">
         <h1 className="pt-6 font-poem text-4xl text-paper lg:pt-2 lg:text-5xl">الإهداءات</h1>
         <p className="mt-2 max-w-xl text-sm leading-7 text-paper-dim">
-          أبياتٌ أهداها أصحابها وعلّقوها هنا ليقرأها الجميع. ابحث باسمك الأول أو بمعرّفك، فلعلّ أحداً أهداك.
+          أبياتٌ أهداها أصحابها وعلَّقوها هنا ليقرأها الجميع. ابحث باسمك الأول أو بمعرِّفك، فلعلَّ أحداً أهداك.
         </p>
 
         <form
@@ -189,7 +189,7 @@ function Wall() {
           </div>
         )}
         <p className="mt-12 text-center text-xs leading-6 text-muted">
-          الإهداءات يكتبها الزوّار، وتشابُه الأسماء وارد. ما تراه مسيئاً أبلغ عنه من صفحته، وصاحب الإهداء يحذفه متى شاء.
+          الإهداءات يكتبها الزوَّار، وتشابُه الأسماء وارد. ما تراه مسيئاً أبلغ عنه من صفحته، وصاحب الإهداء يحذفه متى شاء.
         </p>
       </main>
 
@@ -394,7 +394,7 @@ function DedicationPage({ id }: { id: string }) {
         {token ? <Owner id={d.id} token={token} onRemoved={() => setRemoved(true)} /> : <Report id={d.id} />}
 
         <p className="mt-8 text-center text-xs leading-6 text-muted">
-          إهداءٌ علّقه صاحبه في{' '}
+          إهداءٌ علَّقه صاحبه في{' '}
           <Link to="/" className="text-gold/80 hover:text-gold">
             مُعلَّقة
           </Link>
@@ -440,7 +440,7 @@ function Owner({ id, token, onRemoved }: { id: string; token: string; onRemoved:
   return (
     <div className="mx-auto mt-8 max-w-md rounded-2xl border border-line/70 bg-ink-2/70 p-4 text-center">
       <p className="text-sm leading-7 text-paper-dim">هذا إهداؤك، وهو منشور للجميع. تحذفه متى شئت من هذا المتصفح، أو برابط الحذف من أي جهاز.</p>
-      {state === 'error' && <p className="mt-1 text-xs text-rose">تعذّر الحذف: لعل رابط الحذف لم يُنسخ كاملاً.</p>}
+      {state === 'error' && <p className="mt-1 text-xs text-rose">تعذَّر الحذف: لعل رابط الحذف لم يُنسخ كاملاً.</p>}
       <div className="mt-3 flex flex-wrap justify-center gap-2">
         {state === 'ask' || state === 'busy' ? (
           <>
@@ -494,7 +494,7 @@ function Report({ id }: { id: string }) {
         </>
       ) : (
         <button onClick={() => setState('ask')} className="flex min-h-11 items-center gap-1.5 px-3 hover:text-paper-dim">
-          <Flag size={13} /> {state === 'error' ? 'تعذّر الإبلاغ، حاول مجدداً' : 'إبلاغ عن هذا الإهداء'}
+          <Flag size={13} /> {state === 'error' ? 'تعذَّر الإبلاغ، حاول مجدداً' : 'إبلاغ عن هذا الإهداء'}
         </button>
       )}
     </div>

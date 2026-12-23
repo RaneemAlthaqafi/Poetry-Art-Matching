@@ -35,7 +35,7 @@ export function PoemView({
   const archive = recordings.length === 1 ? `اسمعها ${byWhom(recordings[0])}` : `اسمعها بأصوات حقيقية (${recordings.length.toLocaleString('ar-EG')})`
   const tabs = [
     ['listen', 'استمع للإلقاء', Volume2],
-    ['record', 'سجّلها بصوتك', Mic],
+    ['record', 'سجِّلها بصوتك', Mic],
     ...(recordings.length ? [['original', archive, Music] as const] : []),
   ] as const
 
@@ -248,7 +248,7 @@ export function OriginalBar({ recordings, px = 'px-6', bare = false }: { recordi
           <button
             onClick={() => setPlaying(true)}
             className="group relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-ink"
-            aria-label={`شغّل ${who(r)}`}
+            aria-label={`شغِّل ${who(r)}`}
           >
             <img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" className="size-full object-cover opacity-70 transition group-hover:opacity-90" />
             <span className="absolute inset-0 grid place-items-center">
@@ -259,7 +259,7 @@ export function OriginalBar({ recordings, px = 'px-6', bare = false }: { recordi
           </button>
           <div className="min-w-0 flex-1">
             <div className="text-sm text-paper">{who(r)}</div>
-            <div className="mt-0.5 text-xs text-muted">{{ poet: 'تسجيل حقيقي للشاعر يلقي قصيدته', sung: 'القصيدة كما غُنّيت', recited: 'إلقاء بصوت بشري' }[r.kind]}</div>
+            <div className="mt-0.5 text-xs text-muted">{{ poet: 'تسجيل حقيقي للشاعر يلقي قصيدته', sung: 'القصيدة كما غُنِّيت', recited: 'إلقاء بصوت بشري' }[r.kind]}</div>
           </div>
           <a
             href={`https://www.youtube.com/watch?v=${r.video}`}
@@ -352,7 +352,7 @@ function RecordBar({ voice, count, total, onGift, px = 'px-6', onAll }: { voice:
           </button>
           <div className="min-w-0 flex-1 text-sm">
             <span className="me-2 inline-block size-2 animate-pulse rounded-full bg-rose" />
-            <span className="text-paper">يسجّل {t}</span>
+            <span className="text-paper">يسجِّل {t}</span>
             <span className="ms-2 text-muted">
               البيت {(voice.position ?? 0) + 1} من {count}
             </span>
@@ -393,7 +393,7 @@ function RecordBar({ voice, count, total, onGift, px = 'px-6', onAll }: { voice:
               <span className="text-rose">{voice.error}</span>
             ) : (
               <>
-                ستسجّل {count === total ? `كل الأبيات (${total.toLocaleString('ar-EG')})` : `${count.toLocaleString('ar-EG')} من ${total.toLocaleString('ar-EG')} بيتاً`}. انقر بيتاً لتتركه أو تعيده.
+                ستسجِّل {count === total ? `كل الأبيات (${total.toLocaleString('ar-EG')})` : `${count.toLocaleString('ar-EG')} من ${total.toLocaleString('ar-EG')} بيتاً`}. انقر بيتاً لتتركه أو تعيده.
               </>
             )}
           </div>

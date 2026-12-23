@@ -53,7 +53,7 @@ export function PoemPicker({
             more={
               <div className="mt-5 divide-y divide-line/40 border-t border-line/40 short:mt-3">
                 <Way icon={<Feather size={18} />} title="مختارات" hint="محمود درويش، نزار قباني، الجواهري، وغيرهم" onClick={() => setTab('samples')} />
-                <Way icon={<PenLine size={18} />} title="اكتب قصيدتك أو كلماتك" hint="نعلّق لها لوحة، أو تهديها كما هي" onClick={() => setTab('write')} />
+                <Way icon={<PenLine size={18} />} title="اكتب قصيدتك أو كلماتك" hint="نعلِّق لها لوحة، أو تهديها كما هي" onClick={() => setTab('write')} />
               </div>
             }
           />
@@ -172,7 +172,7 @@ function DiwanTab({
           setResults(r.poems)
         }
       } catch (e) {
-        if (mine === ticket.current) setError(e instanceof Error ? e.message : 'تعذّر الاتصال بمكتبة الشعر')
+        if (mine === ticket.current) setError(e instanceof Error ? e.message : 'تعذَّر الاتصال بمكتبة الشعر')
       } finally {
         if (mine === ticket.current) setBusy(null)
       }
@@ -183,9 +183,9 @@ function DiwanTab({
   if (!enabled)
     return (
       <p className="text-sm leading-7 text-paper-dim">
-        مكتبة الشعر لم تُبنَ بعد على الخادم. شغّل{' '}
+        مكتبة الشعر لم تُبنَ بعد على الخادم. شغِّل{' '}
         <span className="font-mono text-gold">python -m app.poetry.build_library</span> داخل مجلد backend، وحتى
-        ذلك الحين جرّب المختارات أو اكتب قصيدتك.
+        ذلك الحين جرِّب المختارات أو اكتب قصيدتك.
       </p>
     )
 
@@ -195,7 +195,7 @@ function DiwanTab({
     try {
       await fn()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّر الاتصال بمكتبة الشعر')
+      setError(e instanceof Error ? e.message : 'تعذَّر الاتصال بمكتبة الشعر')
     } finally {
       setBusy(null)
     }
@@ -339,7 +339,7 @@ function DiwanTab({
               <p>لا نتائج في المكتبة</p>
               {onWrite && poets.length === 0 && (
                 <button onClick={() => onWrite(q.trim())} className="btn-ghost mt-3 min-h-11">
-                  <PenLine size={15} className="text-gold" /> هذه كلماتك؟ علّق لها لوحة
+                  <PenLine size={15} className="text-gold" /> هذه كلماتك؟ علِّق لها لوحة
                 </button>
               )}
             </li>
@@ -367,7 +367,7 @@ function DiwanTab({
           {onWrite && !poet && results.length > 0 && results.length <= 3 && q.trim().split(/\s+/).length >= 3 && (
             <li className="pt-3 pb-1 text-center">
               <button onClick={() => onWrite(q.trim())} className="btn-ghost min-h-11">
-                <PenLine size={15} className="text-gold" /> أم هذه كلماتك أنت؟ علّق لها لوحة
+                <PenLine size={15} className="text-gold" /> أم هذه كلماتك أنت؟ علِّق لها لوحة
               </button>
             </li>
           )}
@@ -390,7 +390,7 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
     ['all', 'الكل'],
     ['recited', 'إلقاء'],
     ['poet', 'بصوت الشاعر'],
-    ['sung', 'مغنّاة'],
+    ['sung', 'مغنَّاة'],
   ] as const
   // the recited classics lead, then the poets' own voices, then the sung ones (the order within each is kept)
   const rank = (p: Poem) => ({ recited: 0, poet: 1, sung: 2 })[p.recordings?.[0]?.kind as 'poet' | 'recited' | 'sung'] ?? 3

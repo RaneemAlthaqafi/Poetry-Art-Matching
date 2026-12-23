@@ -4,7 +4,7 @@ import { judge, PLATFORMS, platformOf, readHandle, type Platform, type Recipient
 
 const HINT = {
   name: 'الاسم الأول وحده، حفظاً لخصوصية من تهديه.',
-  handle: 'المعرّف يكتبه الزائر، ولا نتحقق من صاحب الحساب.',
+  handle: 'المعرِّف يكتبه الزائر، ولا نتحقق من صاحب الحساب.',
 }
 
 /**
@@ -34,7 +34,7 @@ export function RecipientField({
   const error = verdict.ok ? undefined : verdict.error
   const todo = !verdict.ok && typed ? verdict.todo : undefined
   const note = error ?? todo ?? (byHandle ? HINT.handle : search ? undefined : HINT.name)
-  const what = byHandle ? 'معرّف' : 'اسم'
+  const what = byHandle ? 'معرِّف' : 'اسم'
   // an @ or a profile link typed where a name is expected is a handle: go there, and keep the cursor in the box
   const box = useRef<HTMLInputElement>(null)
   const refocus = useRef(false)
@@ -62,7 +62,7 @@ export function RecipientField({
           value={value.kind}
           options={[
             ['name', 'بالاسم'],
-            ['handle', 'بالمعرّف'],
+            ['handle', 'بالمعرِّف'],
           ]}
           onChange={(kind) => onChange({ ...value, kind })}
           className="inline-grid grid-cols-2 gap-0.5 rounded-full border border-line/70 bg-ink p-0.5"
@@ -76,7 +76,7 @@ export function RecipientField({
 
       {byHandle && (
         <Choice
-          label="المنصّة"
+          label="المنصَّة"
           value={value.platform}
           options={PLATFORMS.map((p) => [p.id, p.label] as const)}
           onChange={(platform) => onChange({ ...value, platform })}
@@ -109,7 +109,7 @@ export function RecipientField({
             type={search ? 'search' : 'text'}
             value={byHandle ? value.handle : value.name}
             onChange={(e) => (byHandle ? onChange({ ...value, ...readHandle(e.target.value, value.platform) }) : typeName(e.target.value))}
-            placeholder={byHandle ? 'اكتب المعرّف' : search ? 'اكتب اسمك الأول…' : 'الاسم الأول لمن تهديه'}
+            placeholder={byHandle ? 'اكتب المعرِّف' : search ? 'اكتب اسمك الأول…' : 'الاسم الأول لمن تهديه'}
             aria-label={search ? `ابحث في الإهداءات ب${what} من أُهديت إليه` : `${what} من تهديه`}
             aria-invalid={!!error}
             aria-describedby={note ? `${id}-note` : undefined}

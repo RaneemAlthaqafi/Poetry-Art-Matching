@@ -23,7 +23,7 @@ export function ForgetView() {
           </>
         ) : state === 'error' ? (
           <>
-            <p className="font-poem text-3xl text-paper">تعذّر الحذف</p>
+            <p className="font-poem text-3xl text-paper">تعذَّر الحذف</p>
             <p className="mt-3 text-sm leading-7 text-muted">لعل الرابط لم يُنسخ كاملاً. وإن كانت مدة الحفظ قد انتهت فقد حُذف التسجيل تلقائياً.</p>
           </>
         ) : (

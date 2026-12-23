@@ -171,7 +171,7 @@ export default function App({ active = true }: { active?: boolean }) {
       setSeen([...exclude, r.painting.id])
       rememberPainting(r.painting.id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّرت المطابقة')
+      setError(e instanceof Error ? e.message : 'تعذَّرت المطابقة')
     } finally {
       setMatching(false)
     }
@@ -335,13 +335,13 @@ export default function App({ active = true }: { active?: boolean }) {
               <motion.div key="empty" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
                 <div className="max-w-sm">
                   <Wand2 className="mx-auto text-gold/70" size={30} />
-                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونعلّق لها لوحتها</p>
+                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونعلِّق لها لوحتها</p>
                   <p className="mt-3 text-sm leading-7 text-muted">
                     نقرأ صور القصيدة ومشاعرها، ثم نتأمل أشهر لوحات العالم لنختار أقربها إلى روحها، ونخبرك بما
                     يجمع بينهما.
                   </p>
                   <ol className="mt-7 flex items-start justify-center gap-6 whitespace-nowrap text-xs leading-5 text-paper-dim">
-                    {['اختر قصيدة', 'استمع إليها أو سجّلها بصوتك', 'أهدِها لمن تحب'].map((step, k) => (
+                    {['اختر قصيدة', 'استمع إليها أو سجِّلها بصوتك', 'أهدِها لمن تحب'].map((step, k) => (
                       <li key={step} className="flex flex-col items-center gap-1.5">
                         <span className="grid size-6 place-items-center rounded-full border border-gold/50 font-poem text-sm text-gold">{(k + 1).toLocaleString('ar-EG')}</span>
                         {step}
@@ -392,7 +392,7 @@ function Footer() {
         ويكيميديا كومنز
       </a>
       <br />
-      الإلقاء آليّ بنموذج{' '}
+      الإلقاء آليٌّ بنموذج{' '}
       <a href="https://huggingface.co/oddadmix/tiny-voca-arabic" className={a} target="_blank" rel="noreferrer" dir="ltr">
         tiny-voca-arabic
       </a>
@@ -434,7 +434,7 @@ const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exi
 /** What the matcher is doing, step by step, so the short wait reads as care rather than delay. */
 function MatchingStages({ paintings }: { paintings?: number }) {
   const steps = [
-    'نقرأ القصيدة ونتأمّل صورها…',
+    'نقرأ القصيدة ونتأمَّل صورها…',
     paintings ? `نطوف بين ${paintings.toLocaleString('ar-EG')} لوحة…` : 'نطوف بين اللوحات…',
     'نختار أقربها إلى روح القصيدة…',
   ]

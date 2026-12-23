@@ -117,7 +117,7 @@ function Hero({ painting, onImmersive, maxHeight, steady = false }: { painting: 
         onClick={onImmersive}
         className={`group relative block w-full cursor-zoom-in overflow-hidden bg-black/40${steady ? ' transition-[height] duration-500 ease-out' : ''}`}
         style={ratio ? { height: steady ? `clamp(38vh, calc(100cqw * ${ratio.toFixed(4)}), ${maxHeight})` : `min(${maxHeight}, calc(100cqw * ${ratio.toFixed(4)}))` } : undefined}
-        aria-label="كبّر اللوحة واستمع للإلقاء فوقها"
+        aria-label="كبِّر اللوحة واستمع للإلقاء فوقها"
         aria-keyshortcuts="F"
       >
         <AnimatePresence initial={false}>
@@ -142,7 +142,7 @@ function Hero({ painting, onImmersive, maxHeight, steady = false }: { painting: 
           />
         </AnimatePresence>
         <span className="absolute bottom-3 left-3 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-ink/70 px-3 py-1.5 text-xs text-paper backdrop-blur transition group-hover:bg-ink">
-          <Maximize2 size={13} /> كبّر اللوحة
+          <Maximize2 size={13} /> كبِّر اللوحة
           <span className="key" aria-hidden>
             F
           </span>

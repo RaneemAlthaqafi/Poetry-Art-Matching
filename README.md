@@ -1,14 +1,17 @@
-# Poetry & Art · قصيدة ولوحة
+# Muallaqa · مُعلَّقة
 
-Pick an Arabic poem, get the famous painting that matches its spirit, and hear it recited.
+A painting for every Arabic poem. Live at **[muallaqa.com](https://muallaqa.com)**.
 
-- **240k poems** by 7,000 poets, searched locally ([Ashaar](https://huggingface.co/datasets/arbml/ashaar)).
-- **~1,600 public-domain paintings** from major museums (via Wikidata), each read once by a vision model.
-- **Matching**: local embeddings (Qwen3-Embedding-0.6B) against each painting's description and verses, plus an optional cached LLM reading of the poem. 2–4 s on CPU.
-- **Recitation**: [tiny-voca-arabic](https://huggingface.co/oddadmix/tiny-voca-arabic), local, with the verse highlighted as it is read. Or record your own voice.
-- **From the archive**: real recordings (the poet, or a famous singer) for well-known poems, embedded from YouTube on click.
-- **Gift it**: a letter link with a wax seal (its whole text lives in the URL), or a video sized for Reels, Stories, posts or YouTube. A voice in a letter is encrypted in the browser, kept 30 days, then deleted.
-- Poems that mention the Prophet ﷺ are never shown beside a painting.
+Two years ago I tried to bring together two things I love, poems and paintings, with a small deep-learning model and a simple site. Vision-language models and text-to-speech have come a long way since, so I rebuilt it. It's a hobby project; I hope you enjoy it as much as I did.
+
+## What it does
+
+- **Pick a poem.** Around 240k poems by 7,000 poets from [Ashaar](https://huggingface.co/datasets/arbml/ashaar), or write your own lines. Search ignores diacritics and spelling variants, thanks to [dhad](https://github.com/dhad-ai/dhad).
+- **It hangs a painting for it.** About 4,500 public-domain paintings from the National Gallery of Art, the Met, the Cleveland Museum of Art and Wikimedia Commons. A vision model described each one once; a poem is matched to those descriptions with local embeddings (Qwen3-Embedding-0.6B) and, when a key is set, a short LLM reading of the poem.
+- **Listen.** Recitation runs locally with [tiny-voca-arabic](https://huggingface.co/oddadmix/tiny-voca-arabic), and the verse being read lights up. You can record your own voice instead, and some well-known poems come with a real recording.
+- **Gift it.** A private letter link with a wax seal, a public dedication on the wall, or a video to save and post.
+
+Poems that mention the Prophet ﷺ are never shown beside a painting.
 
 ## Run locally
 
@@ -26,16 +29,22 @@ cd ../frontend && npm install && npm run dev           # http://localhost:5173
 
 ## Deploy
 
-One server with Docker (8 vCPU, 16 GB RAM). HTTPS via Caddy, per-visitor rate limits in nginx.
+One server with Docker; the live site runs on 4 vCPU and 8 GB of RAM. Caddy handles HTTPS, nginx the per-visitor rate limits.
 
 ```bash
 curl -fsSL https://get.docker.com | sh
-git clone https://github.com/RaneemAlthaqafi/Poetry-Art-Matching.git /opt/poem-art && cd /opt/poem-art
+git clone https://github.com/RaneemAlthaqafi/Poetry-Art-Matching.git /opt/muallaqa && cd /opt/muallaqa
 cp backend/.env.example backend/.env
-scp -r backend/data/index root@SERVER:/opt/poem-art/backend/data/    # from your machine
+scp -r backend/data/index root@SERVER:/opt/muallaqa/backend/data/    # from your machine
 DOMAIN=example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
+## Thanks
+
+- [Ashaar](https://huggingface.co/datasets/arbml/ashaar) by ARBML, for the poems.
+- [tiny-voca-arabic](https://huggingface.co/oddadmix/tiny-voca-arabic) by Ahmed Wasfy, small enough to recite on a CPU.
+- The museums that open their collections to everyone.
+
 ## License
 
-MIT. tiny-voca-arabic is Apache-2.0. Paintings are public domain (Wikimedia Commons); poems are attributed to their poets and sources.
+MIT. tiny-voca-arabic is Apache-2.0. The paintings are public domain; poems are attributed to their poets and sources.

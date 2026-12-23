@@ -161,7 +161,7 @@ export function MobileShell({
           </div>
           <p className="mt-2 truncate text-xs text-muted">{TAGLINE}</p>
         </header>
-        <p className="mb-4 font-poem text-2xl leading-10 text-paper short:mb-2">اختر قصيدة، ونعلّق لها لوحتها.</p>
+        <p className="mb-4 font-poem text-2xl leading-10 text-paper short:mb-2">اختر قصيدة، ونعلِّق لها لوحتها.</p>
         {picker(false)}
         <div className="mt-12">{footer}</div>
       </div>
@@ -242,7 +242,7 @@ export function MobileShell({
               <span className={`grid size-7 shrink-0 place-items-center rounded-full ${hasTake ? 'bg-gold text-ink' : 'bg-rose/15 text-rose'}`}>
                 {hasTake ? <Check size={14} /> : <Mic size={14} />}
               </span>
-              {hasTake ? 'تسجيلك جاهز' : 'سجّلها بصوتك'}
+              {hasTake ? 'تسجيلك جاهز' : 'سجِّلها بصوتك'}
             </button>
             {recordings.length > 0 && (
               <button onClick={openArchive} className="flex h-11 min-w-0 max-w-full items-center gap-2 rounded-full px-2 text-sm text-paper-dim active:bg-ink-3">
@@ -383,7 +383,7 @@ export function MobileShell({
         {panel === 'picker' && picker(true)}
       </Sheet>
 
-      <Sheet open={panel === 'record'} onClose={closeRecorder} title="سجّلها بصوتك">
+      <Sheet open={panel === 'record'} onClose={closeRecorder} title="سجِّلها بصوتك">
         {panel === 'record' && (
           <Recorder
             poem={poem}
@@ -441,14 +441,14 @@ export function MobileShell({
                 ))}
               </div>
             </div>
-            <MoreRow icon={<Mic size={18} />} title={hasTake ? 'تسجيلك بصوتك' : 'سجّلها بصوتك'} hint="اقرأ الأبيات بصوتك، ثم أهدِها به" onClick={openRecorder} />
+            <MoreRow icon={<Mic size={18} />} title={hasTake ? 'تسجيلك بصوتك' : 'سجِّلها بصوتك'} hint="اقرأ الأبيات بصوتك، ثم أهدِها به" onClick={openRecorder} />
             {recordings.length > 0 && (
               <MoreRow icon={<Music size={18} />} title={`اسمعها ${byWhom(recordings[0])}`} hint="تسجيل حقيقي من يوتيوب" onClick={openArchive} />
             )}
             {painting && !withheld && (
               <MoreRow
                 icon={<Maximize2 size={18} />}
-                title="كبّر اللوحة"
+                title="كبِّر اللوحة"
                 hint="تملأ الشاشة والأبيات فوقها، مع صوت مطر إن شئت"
                 onClick={() => {
                   setPanel(null)
@@ -502,7 +502,7 @@ function Hanging({ painting, busy, onImmersive, onAnother }: { painting: Paintin
               ...(painting.lqip ? { backgroundImage: `url(${painting.lqip})`, backgroundSize: 'cover' } : {}),
             }}
             className="relative block max-w-full bg-ink-3 shadow-[0_18px_40px_-18px_rgb(0_0_0/0.9)] ring-1 ring-gold/35 will-change-transform"
-            aria-label="كبّر اللوحة واستمع للإلقاء فوقها"
+            aria-label="كبِّر اللوحة واستمع للإلقاء فوقها"
           >
             {/* the thread from the nail to the frame */}
             <svg aria-hidden viewBox="0 0 100 12" preserveAspectRatio="none" className="absolute inset-x-0 -top-3 h-3 w-full text-gold/60">
@@ -517,7 +517,7 @@ function Hanging({ painting, busy, onImmersive, onAnother }: { painting: Paintin
               className="absolute inset-0 size-full object-cover"
             />
             <span className="absolute bottom-2 left-2 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-ink/70 px-2.5 py-1 text-xs text-paper backdrop-blur">
-              <Maximize2 size={12} /> كبّر
+              <Maximize2 size={12} /> كبِّر
             </span>
           </motion.button>
         </AnimatePresence>
@@ -574,7 +574,7 @@ function Recorder({
       <div className="pb-3 text-center">
         <p className="flex items-center justify-center gap-2 text-sm text-paper-dim" role="status">
           <span className="inline-block size-2.5 animate-pulse rounded-full bg-rose" />
-          <span className="tabular-nums text-paper">يسجّل الآن {t}</span>
+          <span className="tabular-nums text-paper">يسجِّل الآن {t}</span>
           <span className="text-muted">
             · البيت {ar(at + 1)} من {ar(ids.length)}
           </span>

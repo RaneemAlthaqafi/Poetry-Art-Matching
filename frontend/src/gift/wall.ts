@@ -45,7 +45,7 @@ export async function publishDedication(d: NewDedication, voice?: Blob | null): 
         body: voice,
       })
     } catch (e) {
-      published.voiceError = e instanceof ApiError ? e.message : 'تعذّر حفظ الصوت'
+      published.voiceError = e instanceof ApiError ? e.message : 'تعذَّر حفظ الصوت'
     }
   }
   return published
