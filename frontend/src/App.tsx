@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, Gift, Wand2 } from 'lucide-react'
+import { BookOpen, ChevronDown, Gift, MailOpen, Wand2 } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { api, preloadPainting, SIZES, type MatchResult, type Painting, type Poem, type Status } from './api'
@@ -9,6 +9,7 @@ import { MobileShell } from './components/MobileShell'
 import { PoemPicker } from './components/PoemPicker'
 import { PoemView } from './components/PoemView'
 import { choosePlayer } from './player'
+import { Link, WALL } from './router'
 import { useRecitation } from './useRecitation'
 import { useVoiceRecorder } from './useVoiceRecorder'
 
@@ -18,7 +19,8 @@ const loadImmersive = () => import('./components/Immersive')
 const GiftDialog = lazy(() => loadGift().then((m) => ({ default: m.GiftDialog })))
 const Immersive = lazy(() => loadImmersive().then((m) => ({ default: m.Immersive })))
 
-export default function App() {
+/** `active`: false while the visitor is on the dedications page; the site waits behind it, silent. */
+export default function App({ active = true }: { active?: boolean }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [poem, setPoem] = useState<Poem | null>(null)
   const [result, setResult] = useState<MatchResult | null>(null)
@@ -29,6 +31,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [immersive, setImmersive] = useState(false)
   const [gift, setGift] = useState(false)
+  // a dedication of the visitor's own words, with no poem chosen and no painting (from «قصيدتك»)
+  const [ownGift, setOwnGift] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const rec = useRecitation(poem?.verses ?? null)
   // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
@@ -47,6 +51,14 @@ export default function App() {
   useEffect(() => {
     api.status().then(setStatus).catch(() => setStatus(null))
   }, [])
+
+  useEffect(() => {
+    if (active) return
+    rec.stop()
+    if (voice.state === 'playing') voice.play() // pauses
+    if (mode === 'original') setMode('listen') // the archive recording plays in an embed: unmount it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active])
 
   // phones get their own single-screen layout; from lg up, the two panels side by side
   const desktop = useMedia('(min-width: 1024px)')
@@ -67,6 +79,11 @@ export default function App() {
     setSeen([])
     setError(null)
     void match(p, [])
+  }
+
+  const dedicateOwn = (text: string) => {
+    void loadGift().catch(() => {})
+    setOwnGift(text)
   }
 
   const match = async (p: Poem, exclude: string[]) => {
@@ -120,7 +137,21 @@ export default function App() {
           take={mode === 'record' ? voice.take : null}
           speed={rec.speed}
           voices={status?.voices ?? null}
+          wall={status?.wall !== false}
           onClose={() => setGift(false)}
+        />
+      )}
+      {ownGift !== null && !gift && (
+        <GiftDialog
+          poem={null}
+          painting={null}
+          verseIds={[]}
+          take={null}
+          speed={rec.speed}
+          voices={status?.voices ?? null}
+          wall={status?.wall !== false}
+          initialText={ownGift}
+          onClose={() => setOwnGift(null)}
         />
       )}
     </AnimatePresence>
@@ -140,10 +171,11 @@ export default function App() {
           player={player}
           progress={player.kind === 'site' ? rec.progress : 0}
           canPlay={mode !== 'original'}
-          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} bare={inSheet} />}
+          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} />}
           poemView={poemView}
           loading={<MatchingStages paintings={status?.index?.paintings} />}
           footer={<Footer />}
+          wall={status?.wall !== false}
           onSelect={setPainting}
           onAnother={() => poem && match(poem, seen)}
           onImmersive={() => setImmersive(true)}
@@ -163,6 +195,11 @@ export default function App() {
           </h1>
           <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>
+        {status?.wall !== false && (
+          <Link to={WALL} className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-paper-dim transition hover:text-gold">
+            <MailOpen size={16} className="text-gold/80" /> الإهداءات
+          </Link>
+        )}
       </header>
 
       <main className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -178,7 +215,7 @@ export default function App() {
               <ChevronDown size={16} />
             </button>
           ) : (
-            <PoemPicker library={!!status?.library} onPick={pick} />
+            <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} />
           )}
           {poemView}
         </section>

@@ -1,8 +1,9 @@
-import { BookOpen, ChevronLeft, Gift, Image, Loader2, Pause, Play, RefreshCw, ScrollText } from 'lucide-react'
+import { BookOpen, ChevronLeft, Gift, Image, Loader2, MailOpen, Pause, Play, RefreshCw, ScrollText } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { MatchResult, Painting, Poem } from '../api'
 import type { Player } from '../player'
+import { Link, WALL } from '../router'
 import { TAGLINE, Wordmark } from './Logo'
 import { MatchView } from './MatchView'
 import { Sheet } from './Sheet'
@@ -25,6 +26,7 @@ export function MobileShell({
   poemView,
   loading,
   footer,
+  wall = true,
   onSelect,
   onAnother,
   onImmersive,
@@ -46,6 +48,8 @@ export function MobileShell({
   poemView: ReactNode
   loading: ReactNode
   footer: ReactNode
+  /** the public dedications are open: one quiet way to them in the header */
+  wall?: boolean
   onSelect: (p: Painting) => void
   onAnother: () => void
   onImmersive: () => void
@@ -82,9 +86,16 @@ export function MobileShell({
     return (
       <div className="px-safe pt-safe min-h-dvh pb-safe">
         <header className="pt-6 pb-4">
-          <h1 className="text-gold">
-            <Wordmark height={56} animated />
-          </h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-gold">
+              <Wordmark height={56} animated />
+            </h1>
+            {wall && (
+              <Link to={WALL} className="-me-1 flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-1 text-sm text-paper-dim active:text-gold">
+                <MailOpen size={16} className="text-gold/80" /> الإهداءات
+              </Link>
+            )}
+          </div>
           <p className="mt-2 truncate text-xs text-muted">{TAGLINE}</p>
         </header>
         <p className="mb-4 font-poem text-xl leading-9 text-paper">اختر قصيدة، ونجد لها لوحتها.</p>
@@ -103,12 +114,19 @@ export function MobileShell({
           <button onClick={() => switchTo('painting')} className="flex h-11 min-w-0 items-center gap-2" aria-label="مُعلَّقة">
             <Wordmark height={34} className="text-gold" />
           </button>
-          <button
-            onClick={() => setSheet(true)}
-            className="flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-ink-2/80 px-4 text-sm text-paper active:border-gold/60"
-          >
-            <BookOpen size={16} className="text-gold" /> اختر قصيدة
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {wall && (
+              <Link to={WALL} className="grid size-11 place-items-center rounded-full text-paper-dim active:bg-ink-3" aria-label="الإهداءات العامة" title="الإهداءات">
+                <MailOpen size={19} />
+              </Link>
+            )}
+            <button
+              onClick={() => setSheet(true)}
+              className="flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-ink-2/80 px-4 text-sm text-paper active:border-gold/60"
+            >
+              <BookOpen size={16} className="text-gold" /> اختر قصيدة
+            </button>
+          </div>
         </div>
         <div className="px-safe pb-2.5">
           <div role="tablist" aria-label="العرض" className="grid grid-cols-2 gap-1 rounded-full bg-ink p-1">

@@ -1,11 +1,22 @@
-import { BookOpen, Dices, Feather, Loader2, PenLine, Search, X } from 'lucide-react'
+import { BookOpen, Dices, Feather, Gift, Image, Loader2, PenLine, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api'
 
 type Tab = 'diwan' | 'samples' | 'write'
 
 /** `bare`: inside a sheet that is already a surface, so no panel of its own. */
-export function PoemPicker({ library, onPick, bare = false }: { library: boolean; onPick: (p: Poem) => void; bare?: boolean }) {
+export function PoemPicker({
+  library,
+  onPick,
+  onDedicate,
+  bare = false,
+}: {
+  library: boolean
+  onPick: (p: Poem) => void
+  /** dedicate the visitor's own words as they are, without a painting */
+  onDedicate?: (text: string) => void
+  bare?: boolean
+}) {
   const [tab, setTab] = useState<Tab>(library ? 'diwan' : 'samples')
   useEffect(() => setTab(library ? 'diwan' : 'samples'), [library])
 
@@ -35,7 +46,7 @@ export function PoemPicker({ library, onPick, bare = false }: { library: boolean
       </div>
       {tab === 'diwan' && <DiwanTab enabled={library} onPick={onPick} />}
       {tab === 'samples' && <SamplesTab onPick={onPick} />}
-      {tab === 'write' && <WriteTab onPick={onPick} />}
+      {tab === 'write' && <WriteTab onPick={onPick} onDedicate={onDedicate} />}
     </div>
   )
 }
@@ -305,7 +316,7 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   )
 }
 
-function WriteTab({ onPick }: { onPick: (p: Poem) => void }) {
+function WriteTab({ onPick, onDedicate }: { onPick: (p: Poem) => void; onDedicate?: (text: string) => void }) {
   const [text, setText] = useState('')
   const verses = parseVerses(text)
   return (
@@ -314,11 +325,11 @@ function WriteTab({ onPick }: { onPick: (p: Poem) => void }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={7}
-        placeholder={'اكتب كل بيت في سطر، وافصل بين الشطرين بـ ... \nمثال:\nأضحى التنائي بديلاً من تدانينا ... وناب عن طيب لقيانا تجافينا'}
+        placeholder={'قصيدتك أو كلماتك: كل بيت في سطر، وبين الشطرين ... \nمثال:\nأضحى التنائي بديلاً من تدانينا ... وناب عن طيب لقيانا تجافينا'}
         className="scrollbar-thin w-full resize-none rounded-xl border border-line bg-ink p-3 font-poem text-lg leading-9 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:border-gold/60"
       />
       <button
-        className="btn-ghost w-full"
+        className="btn-gold min-h-11 w-full !py-2.5 text-sm"
         disabled={!verses.length}
         onClick={() =>
           onPick({
@@ -332,8 +343,13 @@ function WriteTab({ onPick }: { onPick: (p: Poem) => void }) {
           })
         }
       >
-        <PenLine size={15} /> اعتماد النص ({verses.length} {verses.length === 1 ? 'بيت' : 'أبيات'})
+        <Image size={15} /> علِّق لها لوحة
       </button>
+      {onDedicate && (
+        <button className="btn-ghost min-h-11 w-full" disabled={!verses.length} onClick={() => onDedicate(text)}>
+          <Gift size={15} className="text-gold" /> أهدِها كما هي، بلا لوحة
+        </button>
+      )}
     </div>
   )
 }
