@@ -6,6 +6,9 @@ import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from
  * still there when they come back.
  */
 export const WALL = '/ihdaat'
+/** Asked by the wordmark on any page: the site goes back to its first screen. */
+export const HOME_EVENT = 'muallaqa:home'
+export const goHome = () => window.dispatchEvent(new Event(HOME_EVENT))
 
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((f) => f())

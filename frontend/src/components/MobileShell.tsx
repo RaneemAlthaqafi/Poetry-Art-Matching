@@ -54,6 +54,7 @@ const ar = (n: number) => n.toLocaleString('ar-EG')
 /** The phone: the painting hangs at the top and stays there, the poem scrolls under it and lights
  *  verse by verse with the voice, and the three next steps sit under the thumb, each named in words. */
 export function MobileShell({
+  onHome,
   poem,
   result,
   painting,
@@ -87,6 +88,7 @@ export function MobileShell({
   rec: Rec
   voice: Voice
   mode: Mode
+  onHome: () => void
   onMode: (m: Mode) => void
   selected: Set<number>
   onSelectVerses: (s: Set<number>) => void
@@ -193,7 +195,9 @@ export function MobileShell({
 
       <header className="pt-safe px-safe">
         <div className="flex h-14 items-center justify-between gap-3">
-          <Wordmark height={32} className="text-gold" />
+          <button onClick={onHome} aria-label="مُعلَّقة: الصفحة الرئيسة" className="-ms-1 flex h-11 items-center px-1 text-gold">
+            <Wordmark height={32} />
+          </button>
           <button
             onClick={() => setPanel('picker')}
             className="-me-1 flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-sm text-paper-dim active:bg-ink-3 active:text-paper"

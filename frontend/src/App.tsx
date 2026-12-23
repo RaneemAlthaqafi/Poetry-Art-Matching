@@ -9,7 +9,7 @@ import { MobileShell } from './components/MobileShell'
 import { PoemPicker } from './components/PoemPicker'
 import { PoemView } from './components/PoemView'
 import { choosePlayer } from './player'
-import { Link, WALL } from './router'
+import { HOME_EVENT, Link, WALL } from './router'
 import { useRecitation } from './useRecitation'
 import { useVoiceRecorder } from './useVoiceRecorder'
 
@@ -126,6 +126,29 @@ export default function App({ active = true }: { active?: boolean }) {
     void match(p, [])
   }
 
+  // the wordmark is the way back to the first screen, from anywhere
+  const goHome = () => {
+    rec.stop()
+    changeMode('listen')
+    setImmersive(false)
+    setGift(false)
+    setPoem(null)
+    setResult(null)
+    setPainting(null)
+    setWithheld(null)
+    setSeen([])
+    setError(null)
+    setPickerOpen(true)
+    window.scrollTo({ top: 0 })
+  }
+  const home = useRef(goHome)
+  home.current = goHome
+  useEffect(() => {
+    const on = () => home.current()
+    window.addEventListener(HOME_EVENT, on)
+    return () => window.removeEventListener(HOME_EVENT, on)
+  }, [])
+
   const dedicateOwn = (text: string) => {
     void loadGift().catch(() => {})
     setOwnGift(text)
@@ -215,6 +238,7 @@ export default function App({ active = true }: { active?: boolean }) {
     return (
       <MotionConfig reducedMotion="user">
         <MobileShell
+          onHome={goHome}
           poem={poem}
           result={result}
           painting={painting}
@@ -248,7 +272,9 @@ export default function App({ active = true }: { active?: boolean }) {
       <header className="flex flex-wrap items-center justify-between gap-4 py-7 [@media(max-height:800px)]:py-4">
         <div>
           <h1 className="text-gold">
-            <Wordmark height={68} animated className="[@media(max-height:800px)]:h-[52px]" />
+            <button onClick={goHome} aria-label="مُعلَّقة: الصفحة الرئيسة" className="block rounded-lg">
+              <Wordmark height={68} animated className="[@media(max-height:800px)]:h-[52px]" />
+            </button>
           </h1>
           <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>

@@ -4,7 +4,7 @@ import { api, preloadPainting, SIZES, type Dedication, type Painting, type Statu
 import { ago, dedicationLink, dedicationPath, hasReported, markReported, tokenFor, voiceUrl, wall } from '../gift/wall'
 import { judge, recipientFromLink, searchOf, searchPath } from '../gift/recipient'
 import { arabicDay } from '../gift/voice'
-import { Link, navigate, usePath, WALL } from '../router'
+import { goHome, Link, navigate, usePath, WALL } from '../router'
 import { useRecitation } from '../useRecitation'
 import { LetterPaper, PARCHMENT } from './LetterView'
 import { RecipientField, RecipientName } from './Recipient'
@@ -103,7 +103,7 @@ function Wall() {
     <div className="mx-auto min-h-dvh max-w-6xl">
       <header className="pt-safe sticky top-0 z-30 border-b border-line/50 bg-ink/85 backdrop-blur-xl lg:static lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
         <div className="px-safe flex h-14 items-center justify-between gap-3 lg:h-auto lg:px-5 lg:py-7">
-          <Link to="/" className="flex h-11 items-center text-gold" aria-label="مُعلَّقة: الصفحة الرئيسية">
+          <Link to="/" className="flex h-11 items-center text-gold" aria-label="مُعلَّقة: الصفحة الرئيسة" onClick={goHome}>
             <Wordmark height={34} />
           </Link>
           <div className="flex items-center gap-2">
@@ -116,7 +116,7 @@ function Wall() {
               </button>
             )}
             <Link to="/" className="flex h-11 items-center gap-1.5 whitespace-nowrap px-1 text-sm text-paper-dim lg:hidden">
-              الرئيسية <ArrowRight size={15} className="rotate-180" />
+              الرئيسة <ArrowRight size={15} className="rotate-180" />
             </Link>
           </div>
         </div>
@@ -361,7 +361,7 @@ function DedicationPage({ id }: { id: string }) {
       <header className="pt-safe">
         <div className="px-safe mx-auto flex h-14 max-w-2xl items-center justify-between gap-3">
           {back}
-          <Link to="/" className="flex h-11 items-center text-gold" aria-label="مُعلَّقة">
+          <Link to="/" className="flex h-11 items-center text-gold" aria-label="مُعلَّقة: الصفحة الرئيسة" onClick={goHome}>
             <Wordmark height={30} />
           </Link>
         </div>
