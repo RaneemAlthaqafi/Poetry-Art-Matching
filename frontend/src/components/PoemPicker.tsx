@@ -32,7 +32,7 @@ export function PoemPicker({
 
   const tabs: { id: Tab; label: string; icon: typeof Search }[] = [
     { id: 'diwan', label: 'المكتبة', icon: BookOpen },
-    { id: 'samples', label: 'بأصوات حقيقية', icon: Feather },
+    { id: 'samples', label: 'مختارات', icon: Feather },
     { id: 'write', label: 'قصيدتك', icon: PenLine },
   ]
 
@@ -52,7 +52,7 @@ export function PoemPicker({
             onWrite={write}
             more={
               <div className="mt-5 divide-y divide-line/40 border-t border-line/40 short:mt-3">
-                <Way icon={<Feather size={18} />} title="مختارات بأصوات حقيقية" hint="محمود درويش، نزار قباني، الجواهري، وغيرهم" onClick={() => setTab('samples')} />
+                <Way icon={<Feather size={18} />} title="مختارات" hint="محمود درويش، نزار قباني، الجواهري، وغيرهم" onClick={() => setTab('samples')} />
                 <Way icon={<PenLine size={18} />} title="اكتب قصيدتك أو كلماتك" hint="نعلّق لها لوحة، أو تهديها كما هي" onClick={() => setTab('write')} />
               </div>
             }
