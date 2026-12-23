@@ -123,6 +123,10 @@ def main():
                     f"(default with --more: {' '.join(bulk.FREE_MODELS)})")
     ap.add_argument("--embed-part", help="k/n: embed only every n-th new painting into the vector cache and stop "
                     "(run n of these side by side, then once more without it)")
+    ap.add_argument("--max-usd", type=float, default=0.0, help="on a paid endpoint: stop reading at this spend")
+    ap.add_argument("--price", type=float, nargs=2, default=[0.0, 0.0], metavar=("IN", "OUT"),
+                    help="USD per million tokens in and out, to count the spend when the provider does not")
+    ap.add_argument("--read-limit", type=int, default=0, help="read at most this many paintings in this run")
     ap.add_argument("--budget", nargs="+", default=[], help="most calls a model may make this run, as name:calls")
     args = ap.parse_args()
     s = get_settings()
@@ -155,6 +159,9 @@ def main():
 
     todo = [p for p in paintings if p["id"] not in readings]
     todo.sort(key=lambda p: p["id"] not in more_ids)          # the museum works first, in their balanced order
+    if args.read_limit:                                       # a measured sample: works whose image is on disk
+        on_disk = [p for p in todo if (s.cache_dir / "read_images" / f"{p['id']}.jpg").exists()]
+        todo = (on_disk or todo)[:args.read_limit]
     if use_vlm and todo and (args.more or args.models):
         models = dict(bulk.FREE_MODELS)
         if args.models:
@@ -165,7 +172,8 @@ def main():
                 spec[:len(nums)] = [int(x) for x in nums]
                 models[name] = tuple(spec)
         report = bulk.read_paintings(todo, cache_path, models,
-                                     {b.split(":")[0]: int(b.split(":")[1]) for b in args.budget})
+                                     {b.split(":")[0]: int(b.split(":")[1]) for b in args.budget},
+                                     max_usd=args.max_usd, price=tuple(args.price))
         (s.cache_dir / "painting_readings.report.json").write_text(json.dumps(report, indent=1), "utf-8")
         for line in cache_path.read_text("utf-8").splitlines():
             if line.strip():

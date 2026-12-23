@@ -146,6 +146,7 @@ class Pace:
         self.retired = False
         self.last_ok = time.monotonic()
         self.ok = self.failed = self.tokens_in = self.tokens_out = 0
+        self.cost = 0.0                   # what the provider says it charged, when it says
 
     def wait(self) -> bool:
         while not self.retired:
@@ -178,13 +179,18 @@ class Pace:
             log.warning("%s: no answer for 20 minutes, retired for this run", self.model)
             self.retired = True
 
-    def good(self, usage):
+    def good(self):
         with self.lock:
             self.ok += 1
             self.backoff = 15.0
             self.last_ok = time.monotonic()
+
+    def charge(self, usage):
+        """Every answer is paid for, also one that turns out malformed."""
+        with self.lock:
             self.tokens_in += getattr(usage, "prompt_tokens", 0) or 0
             self.tokens_out += getattr(usage, "completion_tokens", 0) or 0
+            self.cost += float(getattr(usage, "cost", 0) or 0)
 
 
 def _meta(p: dict) -> str:
@@ -196,7 +202,7 @@ def _picture(image: bytes) -> dict:
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}}
 
 
-def _ask(model: str, works: list[tuple[dict, bytes]], note: str = ""):
+def _ask(model: str, works: list[tuple[dict, bytes]], note: str = "", charge=None):
     """One painting: the prompt as it always was, one object back. Several: each numbered with its
     image, one array back in the same order (a request, not an image, is what free tiers count)."""
     if len(works) == 1:
@@ -214,7 +220,14 @@ def _ask(model: str, works: list[tuple[dict, bytes]], note: str = ""):
     resp = client().with_options(max_retries=0, timeout=150 + 30 * len(works)).chat.completions.create(
         model=model, temperature=0.3, max_tokens=max(1100, get_settings().llm_min_tokens) + 900 * (len(works) - 1),
         messages=[{"role": "system", "content": PAINTING_SYSTEM}, {"role": "user", "content": content}])
-    answer = _extract_json(resp.choices[0].message.content or "")
+    if charge:
+        charge(resp.usage)
+    text = resp.choices[0].message.content or ""
+    try:
+        answer = _extract_json(text)
+    except ValueError:
+        # one slip some hosts of the model make: the last list is left open before the closing brace
+        answer = _extract_json(re.sub(r'"\s*\}\s*(?:```)?\s*$', '"]}', text))
     if len(works) == 1:
         return [answer[0] if isinstance(answer, list) and len(answer) == 1 else answer], resp.usage
     if not isinstance(answer, list) or len(answer) != len(works) or any(
@@ -224,9 +237,15 @@ def _ask(model: str, works: list[tuple[dict, bytes]], note: str = ""):
 
 
 def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tuple] | None = None,
-                   budget: dict[str, int] | None = None) -> dict:
+                   budget: dict[str, int] | None = None, max_usd: float = 0.0,
+                   price: tuple[float, float] = (0.0, 0.0)) -> dict:
     """Read every painting not yet in cache_path; returns counts, throughput and tokens per model.
-    `budget` caps the calls a model may make in this run (to leave some of a daily quota alone)."""
+    `budget` caps the calls a model may make in this run (to leave some of a daily quota alone).
+    On a paid endpoint `max_usd` stops the run when the spend reaches it: the larger of what the
+    provider reports and tokens times `price` (USD per million in, out). A 402 (credit spent) or a
+    refused key stops the run at once; nothing is retried and no painting is dropped for it.
+    A model may be named with its provider ("google/gemma-4-31b-it"): the reading records the bare
+    name, the same one the free endpoint used."""
     s = get_settings()
     models = models or FREE_MODELS
     budget = dict(budget or {})
@@ -282,7 +301,7 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
             by_host.setdefault(p["image"].split("/")[2], []).append(p)
     fetchers = []
     for host, works in by_host.items():
-        n, gap = (1, 2.5) if "wikimedia" in host else (4, 0.1)
+        n, gap = (2, 5.0) if "wikimedia" in host else (4, 0.1)      # two slow thumbnails at a time, same pace
         fetchers += [threading.Thread(target=_fetch_host, daemon=True, name=f"img-{host}-{i}",
                                       args=(works[i::n], folder, todo, lambda p, why: finish(p, None, why), later, gap))
                      for i in range(n)]
@@ -295,9 +314,21 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
         else:
             todo.put((p, attempts + 1))
 
+    def spent() -> float:
+        return sum(max(pc.cost, (pc.tokens_in * price[0] + pc.tokens_out * price[1]) / 1e6) for pc in paces.values())
+
+    def stop_all(why: str):
+        log.warning("stopping the run: %s", why)
+        state["stopped"] = why
+        for pc in paces.values():
+            pc.retired = True
+
     def work(model: str):
         pace, size = paces[model], batch.get(model, 1)
         while state["pending"] > 0 and not pace.retired:
+            if max_usd and spent() >= max_usd:
+                stop_all(f"spend cap reached: {spent():.3f} of {max_usd} USD")
+                break
             try:
                 works = [todo.get(timeout=3)]
             except queue.Empty:
@@ -331,19 +362,19 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
                 back()
                 break
             try:
-                answers, usage = _ask(model, images)
+                answers, usage = _ask(model, images, charge=pace.charge)
                 problems = [validate(r) for r in answers]
                 if len(works) == 1 and problems[0]:           # asked again once, told what was wrong
                     pace.wait()
-                    answers, usage = _ask(model, images, f"\n(الإجابة السابقة ناقصة: {problems[0]}. أعد الكائن كاملاً.)")
+                    answers, usage = _ask(model, images, f"\n(الإجابة السابقة ناقصة: {problems[0]}. أعد الكائن كاملاً.)", pace.charge)
                     problems = [validate(r) for r in answers]
-                pace.good(usage)
+                pace.good()
                 for (p, attempts), r, problem in zip(works, answers, problems):
                     if problem:
                         pace.failed += 1
                         again(p, attempts + (len(works) == 1), f"malformed: {problem}")
                     else:
-                        finish(p, r, model=model)
+                        finish(p, r, model=model.split("/")[-1])
             except RateLimitError as e:
                 body = getattr(getattr(e, "response", None), "text", "") or str(e)
                 back()                                        # the model's limit, not the paintings' fault
@@ -363,7 +394,10 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
             except APIStatusError as e:
                 pace.failed += 1
                 log.info("%s on %s: HTTP %s", model, works[0][0]["id"], e.status_code)
-                if e.status_code >= 500:                      # "high demand": this thread waits a little;
+                if e.status_code in (401, 402, 403):          # credit or key limit spent, key refused
+                    back()
+                    stop_all(f"HTTP {e.status_code} from the provider")
+                elif e.status_code >= 500:                    # "high demand": this thread waits a little;
                     back()                                    # the others keep trying, most get through
                     pace.busy()
                     time.sleep(6 + 6 * random.random())
@@ -386,8 +420,8 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
     drop.close()
     mins = (time.monotonic() - t0) / 60
     report = {"read": state["read"], "dropped": state["dropped"], "left": state["pending"] + state["no_image_yet"],
-              "minutes": round(mins, 1), "per_minute": round((state["read"] + state["dropped"]) / max(mins, 1e-9), 1),
-              "models": {m: {"ok": pc.ok, "failed": pc.failed, "tokens_in": pc.tokens_in, "tokens_out": pc.tokens_out,
+              "usd": round(spent(), 4), "stopped": state.get("stopped", ""), "minutes": round(mins, 1), "per_minute": round((state["read"] + state["dropped"]) / max(mins, 1e-9), 1),
+              "models": {m: {"ok": pc.ok, "failed": pc.failed, "tokens_in": pc.tokens_in, "tokens_out": pc.tokens_out, "usd_reported": round(pc.cost, 4),
                              "retired": pc.retired} for m, pc in paces.items()}}
     log.info("reading done: %s", json.dumps(report))
     return report
