@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import json
 import logging
 import threading
@@ -130,6 +131,7 @@ class Reciter:
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
         if wav_path.exists() and meta_path.exists():
+            os.utime(wav_path)      # heard again: the cache keeps what is used
             return key, [Segment(**d) for d in json.loads(meta_path.read_text("utf-8"))]
 
         pieces, segs, t = [np.zeros(int(0.3 * SAMPLE_RATE), np.float32)], [], 0.3
@@ -155,7 +157,25 @@ class Reciter:
         sf.write(buf, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
         wav_path.write_bytes(buf.getvalue())
         meta_path.write_text(json.dumps([s.__dict__ for s in segs]), "utf-8")
+        self._trim()
         return key, segs
+
+    def _trim(self):
+        """The audio cache stays under AUDIO_CACHE_MB: every 50th new recitation, the ones heard
+        longest ago go until a tenth of the room is free again. Anything removed is simply made anew."""
+        self._written = getattr(self, "_written", 0) + 1
+        if self._written % 50 != 1:
+            return
+        limit = self.s.audio_cache_mb * 1024 * 1024
+        files = sorted(((f.stat().st_mtime, f.stat().st_size, f) for f in (self.s.cache_dir / "audio").glob("*.wav")),
+                       key=lambda x: x[0])
+        total = sum(size for _, size, _ in files)
+        for _, size, f in files:
+            if total <= limit * 0.9:
+                break
+            f.unlink(missing_ok=True)
+            f.with_suffix(".json").unlink(missing_ok=True)
+            total -= size
 
 
 class _TooLong(Exception):

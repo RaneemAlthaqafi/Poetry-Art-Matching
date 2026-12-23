@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     voice_ttl_days: int = 30
     voice_max_mb: int = 8
     voice_store_mb: int = 2048
+    audio_cache_mb: int = 6144       # recitations kept on disk; the least recently heard go first
     voice_uploads_per_hour: int = 20
     # public dedications (app/wall.py): opt-in at gift time, stored in data/wall, removable by their sender
     wall: bool = True                # false: nothing new is published and the page shows nothing
