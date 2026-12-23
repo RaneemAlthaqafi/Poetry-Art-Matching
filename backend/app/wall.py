@@ -200,7 +200,7 @@ def _name(text: str | None, field: str, required: bool) -> str:
     if len(name) > TO_MAX:
         raise WallError(422, "name_long", f"{label} أطول من {TO_MAX} حرفاً")
     if not _NAME.fullmatch(name) or len(_LETTER.findall(name)) < 2:
-        raise WallError(422, "bad_name", f"{label}: حروف وأرقام فقط، حرفان على الأقل (ويصح معرِّف مثل ‎@name)")
+        raise WallError(422, "bad_name", f"{label}: حروف وأرقام فقط، حرفان على الأقل (ويصح معرّف مثل ‎@name)")
     return name
 
 
@@ -246,23 +246,23 @@ def handle(text: str | None, platform: str | None, partial: bool = False) -> tup
     """(platform, handle): lowercased, without its @, out of a pasted profile link when one is given.
     Never looked up anywhere: it is only the key a dedication is kept and found under."""
     if platform not in PLATFORMS:
-        raise WallError(422, "no_platform", "اختر المنصَّة أولاً")
+        raise WallError(422, "no_platform", "اختر المنصّة أولاً")
     h = _SPACES.sub("", clean(text or ""))[:200].lower()
     link = _URL_HEAD.match(h)
     if link:                                          # x.com/name, tiktok.com/@name, snapchat.com/add/name?x=1
         host = link.group(1)
         if not any(host == d or host.endswith("." + d) for d in PLATFORMS[platform]["hosts"]):
-            raise WallError(422, "bad_handle", "هذا الرابط ليس من المنصَّة المختارة. اكتب المعرِّف وحده")
+            raise WallError(422, "bad_handle", "هذا الرابط ليس من المنصّة المختارة. اكتب المعرّف وحده")
         parts = [x for x in re.split(r"[?#]", h[link.end():])[0].split("/") if x and x != "add"]
         h = parts[0] if parts else ""
     h = h.lstrip("@")
     if not h:
         if partial:
             return platform, ""
-        raise WallError(422, "no_recipient", "اكتب معرِّف من تهديه ليُعلَّق الإهداء به")
+        raise WallError(422, "no_recipient", "اكتب معرّف من تهديه ليُعلَّق الإهداء به")
     ok = re.fullmatch(r"[a-z0-9._-]{1,32}", h) if partial else PLATFORMS[platform]["re"].fullmatch(h)
     if not ok or (not partial and h.isdigit() and len(h) >= 7):          # a phone number is not a handle
-        raise WallError(422, "bad_handle", "معرِّف غير صحيح على هذه المنصَّة: حروف لاتينية وأرقام، بلا مسافات ولا روابط")
+        raise WallError(422, "bad_handle", "معرّف غير صحيح على هذه المنصّة: حروف لاتينية وأرقام، بلا مسافات ولا روابط")
     return platform, h
 
 
@@ -274,7 +274,7 @@ def _check_public(*texts: str):
             what = {"link": "روابط", "email": "عناوين بريد", "phone": "أرقام هواتف"}[found]
             raise WallError(422, "contact", f"الإهداءات العامة لا تحمل {what}. احذفها ثم انشر.")
         if moderation.abusive(t):
-            raise WallError(422, "abusive", "في النص ألفاظ لا تُنشر في الإهداءات العامة. عدِّله ثم انشر.")
+            raise WallError(422, "abusive", "في النص ألفاظ لا تُنشر في الإهداءات العامة. عدّله ثم انشر.")
 
 
 def _verses(raw) -> list[list[str]]:

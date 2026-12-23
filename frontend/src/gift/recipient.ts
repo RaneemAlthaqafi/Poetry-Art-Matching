@@ -31,11 +31,11 @@ interface PlatformRule {
 }
 
 export const PLATFORMS: PlatformRule[] = [
-  { id: 'snapchat', label: 'سناب شات', chars: /^[a-z0-9._-]*$/, min: 3, max: 15, shape: /^[a-z][a-z0-9._-]+[a-z0-9]$/, hosts: ['snapchat.com'], rule: 'معرِّف سناب شات من 3 إلى 15، يبدأ بحرف لاتيني.' },
-  { id: 'x', label: 'X', chars: /^[a-z0-9_]*$/, min: 1, max: 15, shape: /^[a-z0-9_]+$/, hosts: ['x.com', 'twitter.com'], rule: 'معرِّف X حتى 15: حروف لاتينية وأرقام وشرطة سفلية.' },
-  { id: 'tiktok', label: 'تيك توك', chars: /^[a-z0-9._]*$/, min: 2, max: 24, shape: /^[a-z0-9._]+[a-z0-9_]$/, hosts: ['tiktok.com'], rule: 'معرِّف تيك توك من 2 إلى 24: حروف لاتينية وأرقام، ولا ينتهي بنقطة.' },
-  { id: 'instagram', label: 'إنستغرام', chars: /^[a-z0-9._]*$/, min: 1, max: 30, shape: /^(?!.*\.\.)[a-z0-9_](?:[a-z0-9._]*[a-z0-9_])?$/, hosts: ['instagram.com'], rule: 'معرِّف إنستغرام حتى 30: حروف لاتينية وأرقام، بلا نقطة في أوله أو آخره.' },
-  { id: 'telegram', label: 'تيليقرام', chars: /^[a-z0-9_]*$/, min: 5, max: 32, shape: /^[a-z][a-z0-9_]+$/, hosts: ['t.me', 'telegram.me'], rule: 'معرِّف تيليقرام من 5 إلى 32، يبدأ بحرف لاتيني، بلا نقاط.' },
+  { id: 'snapchat', label: 'سناب شات', chars: /^[a-z0-9._-]*$/, min: 3, max: 15, shape: /^[a-z][a-z0-9._-]+[a-z0-9]$/, hosts: ['snapchat.com'], rule: 'معرّف سناب شات من 3 إلى 15، يبدأ بحرف لاتيني.' },
+  { id: 'x', label: 'X', chars: /^[a-z0-9_]*$/, min: 1, max: 15, shape: /^[a-z0-9_]+$/, hosts: ['x.com', 'twitter.com'], rule: 'معرّف X حتى 15: حروف لاتينية وأرقام وشرطة سفلية.' },
+  { id: 'tiktok', label: 'تيك توك', chars: /^[a-z0-9._]*$/, min: 2, max: 24, shape: /^[a-z0-9._]+[a-z0-9_]$/, hosts: ['tiktok.com'], rule: 'معرّف تيك توك من 2 إلى 24: حروف لاتينية وأرقام، ولا ينتهي بنقطة.' },
+  { id: 'instagram', label: 'إنستغرام', chars: /^[a-z0-9._]*$/, min: 1, max: 30, shape: /^(?!.*\.\.)[a-z0-9_](?:[a-z0-9._]*[a-z0-9_])?$/, hosts: ['instagram.com'], rule: 'معرّف إنستغرام حتى 30: حروف لاتينية وأرقام، بلا نقطة في أوله أو آخره.' },
+  { id: 'telegram', label: 'تيليقرام', chars: /^[a-z0-9_]*$/, min: 5, max: 32, shape: /^[a-z][a-z0-9_]+$/, hosts: ['t.me', 'telegram.me'], rule: 'معرّف تيليقرام من 5 إلى 32، يبدأ بحرف لاتيني، بلا نقاط.' },
 ]
 
 export const platformOf = (id: string | null | undefined) => PLATFORMS.find((p) => p.id === id) ?? null
@@ -102,13 +102,13 @@ export function judge(r: Recipient, partial = false): Verdict {
   }
   const p = platformOf(r.platform)
   const h = r.handle
-  if (!p) return h ? { ok: false, error: 'اختر المنصَّة أولاً.' } : { ok: false, todo: partial ? undefined : 'اختر المنصَّة واكتب معرِّف من تهديه.' }
-  if (!h) return { ok: false, todo: partial ? undefined : 'اكتب معرِّف من تهديه، فالإهداء يُعلَّق به.' }
+  if (!p) return h ? { ok: false, error: 'اختر المنصّة أولاً.' } : { ok: false, todo: partial ? undefined : 'اختر المنصّة واكتب معرّف من تهديه.' }
+  if (!h) return { ok: false, todo: partial ? undefined : 'اكتب معرّف من تهديه، فالإهداء يُعلَّق به.' }
   if (!p.chars.test(h) || h.length > p.max) return { ok: false, error: p.rule }
   if (!partial) {
     if (h.length < p.min) return { ok: false, todo: p.rule }
     if (!p.shape.test(h)) return { ok: false, error: p.rule }
-    if (/^\d{7,}$/.test(h)) return { ok: false, error: 'هذا رقم لا معرِّف.' }
+    if (/^\d{7,}$/.test(h)) return { ok: false, error: 'هذا رقم لا معرّف.' }
   }
   return { ok: true, kind: 'handle', platform: p.id, to: h }
 }

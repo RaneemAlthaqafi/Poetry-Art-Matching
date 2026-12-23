@@ -118,7 +118,7 @@ function loadImage(src: string) {
   return new Promise<HTMLImageElement>((ok, fail) => {
     const img = new Image()
     img.onload = () => ok(img)
-    img.onerror = () => fail(new Error('تعذَّر تحميل صورة اللوحة'))
+    img.onerror = () => fail(new Error('تعذّر تحميل صورة اللوحة'))
     img.src = src
   })
 }

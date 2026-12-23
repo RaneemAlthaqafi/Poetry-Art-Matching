@@ -74,7 +74,7 @@ export function useRecitation(verses: Verse[] | null) {
       await el.play()
       setState('playing')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذَّر توليد الإلقاء')
+      setError(e instanceof Error ? e.message : 'تعذّر توليد الإلقاء')
       setState('error')
     }
   }, [verses, speed, key])

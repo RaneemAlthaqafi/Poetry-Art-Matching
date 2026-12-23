@@ -196,7 +196,7 @@ export function GiftDialog({
             </>
           ) : (
             <button onClick={recorder.start} disabled={!ownVerses.length} className="btn-ghost min-h-11">
-              <Mic size={14} className="text-gold" /> سجِّلها بصوتك
+              <Mic size={14} className="text-gold" /> سجّلها بصوتك
             </button>
           )}
           {phone && recorder.state === 'idle' && !recorder.take && <span className="text-xs text-muted">يطلب المتصفح إذن الميكروفون.</span>}
@@ -213,7 +213,7 @@ export function GiftDialog({
             {hanging === 'busy' ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />} {ownArt ? `${ownArt.title_ar || ownArt.title} ✕` : 'علِّق لكلماتك لوحة'}
           </button>
           {hanging === 'withheld' && <span className="text-muted">لا تُعلَّق لوحة بجانب ذكر النبي صلى الله عليه وسلم.</span>}
-          {hanging === 'error' && <span className="text-rose">تعذَّر اختيار لوحة الآن.</span>}
+          {hanging === 'error' && <span className="text-rose">تعذّر اختيار لوحة الآن.</span>}
         </Row>
       ) : (
         painting && (
@@ -236,7 +236,7 @@ export function GiftDialog({
         <Row label="الصوت" stack={phone}>
           {!take && !own && onRecord && (
             <button onClick={onRecord} className="chip transition">
-              <Mic size={12} className="text-rose" /> سجِّلها بصوتك
+              <Mic size={12} className="text-rose" /> سجّلها بصوتك
             </button>
           )}
           {(
@@ -332,8 +332,8 @@ export function GiftDialog({
     setPub(h === 'public')
   }
   const ways = [
-    ['private', 'رسالة خاصَّة', 'رابط لمن تهديه وحده', Lock],
-    ...(wall ? [['public', 'إهداء عام', 'يُعلَّق في صفحة الإهداءات ويقرؤه الجميع', Megaphone] as const] : []),
+    ['private', 'رسالة خاصّة', 'رابط لمن تهديه وحده', Lock],
+    ...(wall ? [['public', 'إهداء عامّ', 'يُعلَّق في صفحة الإهداءات ويقرؤه الجميع', Megaphone] as const] : []),
     ...(focused ? [] : [['video', 'مقطع فيديو', 'تحفظه في جهازك وتنشره حيث تشاء', Film] as const]),
   ] as const
   const subtitle = (
@@ -621,7 +621,7 @@ function LetterPanel({
     try {
       setStored(await uploadVoice(take.blob))
     } catch (e) {
-      setStoreError(e instanceof Error ? e.message : 'تعذَّر حفظ التسجيل')
+      setStoreError(e instanceof Error ? e.message : 'تعذّر حفظ التسجيل')
     } finally {
       setStoring(false)
     }
@@ -726,7 +726,7 @@ function LetterPanel({
       setPublished(out)
       onPublished(out)
     } catch (e) {
-      setPubError(e instanceof Error ? e.message : 'تعذَّر النشر الآن')
+      setPubError(e instanceof Error ? e.message : 'تعذّر النشر الآن')
     } finally {
       setPublishing(false)
     }
@@ -737,7 +737,7 @@ function LetterPanel({
       await wallApi.remove(published.dedication.id, published.token)
       setPublished(null)
     } catch {
-      setPubError('تعذَّر الحذف الآن')
+      setPubError('تعذّر الحذف الآن')
     }
   }
   // a desktop sends by copying the link; the system's share sheet is offered beside it, not instead
@@ -752,13 +752,13 @@ function LetterPanel({
       <p className={`text-xs leading-6 text-muted ${phone ? (pub ? '' : 'order-last mt-3 text-center') : ''}`}>
         {pub ? (
           <>
-            يقرؤها كل زائر، وتظهر لمن يبحث عن {recipient.kind === 'handle' ? 'معرِّف' : 'اسم'} من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
+            يقرؤها كل زائر، وتظهر لمن يبحث عن {recipient.kind === 'handle' ? 'معرّف' : 'اسم'} من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
             {take && (
               <>
                 {' '}
                 {pubVoice ? (
                   <span className="text-paper-dim">
-                    وصوتك معها غير مشفَّر: يسمعه كل من يفتحها، ويُحذف بعد {(voices?.ttl_days ?? 30).toLocaleString('ar-EG')} يوماً.
+                    وصوتك معها غير مشفّر: يسمعه كل من يفتحها، ويُحذف بعد {(voices?.ttl_days ?? 30).toLocaleString('ar-EG')} يوماً.
                   </span>
                 ) : (
                   'تُنشر الكلمات بلا صوتك.'
@@ -794,7 +794,7 @@ function LetterPanel({
             stored ? (
               <div className="space-y-2 text-xs leading-6 text-paper-dim">
                 <p>
-                  <Check size={13} className="inline text-gold" /> صوتك في الرسالة، محفوظ مشفَّراً حتى {arabicDay(stored.expires)} ثم يُحذف تلقائياً.
+                  <Check size={13} className="inline text-gold" /> صوتك في الرسالة، محفوظ مشفّراً حتى {arabicDay(stored.expires)} ثم يُحذف تلقائياً.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -820,10 +820,10 @@ function LetterPanel({
                 </p>
                 <label className="mt-2 flex cursor-pointer items-start gap-2 text-paper">
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 accent-[#d6b26e]" />
-                  أوافق على حفظ تسجيلي مشفَّراً {voices?.ttl_days} يوماً ثم حذفه
+                  أوافق على حفظ تسجيلي مشفّراً {voices?.ttl_days} يوماً ثم حذفه
                 </label>
                 <button onClick={store} disabled={!consent || storing} className="btn-gold mt-2 !py-2 text-sm">
-                  {storing ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} جهِّز الرسالة بصوتي
+                  {storing ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} جهّز الرسالة بصوتي
                 </button>
                 {storeError && <p className="mt-2 text-rose">{storeError}</p>}
               </div>
@@ -888,7 +888,7 @@ function LetterPanel({
         </button>
       )}
 
-      {!phone && !pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهِّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}
+      {!phone && !pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}
 
       {/* public: one press, named for what it does */}
       {wall && pub && (
@@ -998,7 +998,7 @@ function VideoPanel({
   }, [imageUrl, reciteKey])
 
   if (!canMakeVideo()) {
-    return <p className="mt-5 text-sm leading-7 text-paper-dim">متصفحك لا يدعم صنع المقاطع. جرِّب كروم أو سفاري أو فايرفوكس بإصدار حديث، أو أرسلها رسالة.</p>
+    return <p className="mt-5 text-sm leading-7 text-paper-dim">متصفحك لا يدعم صنع المقاطع. جرّب كروم أو سفاري أو فايرفوكس بإصدار حديث، أو أرسلها رسالة.</p>
   }
 
   const make = async () => {
@@ -1063,7 +1063,7 @@ function VideoPanel({
         setState('idle')
         return
       }
-      setError(e instanceof Error ? e.message : 'تعذَّر صنع المقطع')
+      setError(e instanceof Error ? e.message : 'تعذّر صنع المقطع')
       setState('error')
     }
   }
@@ -1114,7 +1114,7 @@ function VideoPanel({
             )}
           </div>
           <p className="mt-2 flex justify-between gap-3 text-xs text-muted">
-            <span>{phase === 'voice' ? 'نُعِدُّ الإلقاء…' : progress < 0.02 ? 'نرسم اللوحة ونكتب الأبيات…' : 'يُصنع المقطع على جهازك، فابقَ في هذه الصفحة حتى يكتمل.'}</span>
+            <span>{phase === 'voice' ? 'نُعِدّ الإلقاء…' : progress < 0.02 ? 'نرسم اللوحة ونكتب الأبيات…' : 'يُصنع المقطع على جهازك، فابقَ في هذه الصفحة حتى يكتمل.'}</span>
             {phase === 'render' && <Remaining progress={progress} startedAt={startedAt.current} />}
           </p>
         </div>

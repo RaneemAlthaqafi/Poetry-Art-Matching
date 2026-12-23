@@ -80,7 +80,7 @@ export function LetterView() {
     return (
       <div className="grid min-h-screen place-items-center p-8 text-center">
         <div>
-          <p className="font-poem text-3xl text-paper">تعذَّرت قراءة هذه الرسالة</p>
+          <p className="font-poem text-3xl text-paper">تعذّرت قراءة هذه الرسالة</p>
           <p className="mt-3 text-sm text-muted">لعل الرابط لم يُنسخ كاملاً. اطلب من مرسلها أن يرسله مرة أخرى.</p>
           <a href="/" className="btn-gold mt-6">
             اذهب إلى مُعلَّقة
@@ -157,8 +157,8 @@ export function LetterView() {
                 {voice.state === 'gone'
                   ? 'انتهت مدة حفظ التسجيل الصوتي أو حذفه صاحبه، وبقيت الكلمات، ويمكنك سماعها بالإلقاء الآلي.'
                   : voice.state === 'error'
-                    ? 'تعذَّر تحميل التسجيل الصوتي الآن.'
-                    : `التسجيل مشفَّر لا يسمعه إلا من معه هذا الرابط، ويُحذف تلقائياً في ${arabicDay(letter.vo.exp)}.`}
+                    ? 'تعذّر تحميل التسجيل الصوتي الآن.'
+                    : `التسجيل مشفّر لا يسمعه إلا من معه هذا الرابط، ويُحذف تلقائياً في ${arabicDay(letter.vo.exp)}.`}
               </p>
             )}
             <p className="mt-8 text-center text-xs text-muted">

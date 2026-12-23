@@ -31,7 +31,7 @@ export async function uploadVoice(blob: Blob): Promise<StoredVoice> {
   body.set(sealed, iv.length)
   const r = await fetch('/api/voices', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body })
   if (!r.ok) {
-    let message = 'تعذَّر حفظ التسجيل'
+    let message = 'تعذّر حفظ التسجيل'
     try {
       message = (await r.json()).detail?.message ?? message
     } catch {
@@ -47,7 +47,7 @@ export async function uploadVoice(blob: Blob): Promise<StoredVoice> {
 export async function fetchVoice(id: string, keyText: string, type: string): Promise<Blob | null> {
   const r = await fetch(`/api/voices/${encodeURIComponent(id)}`)
   if (r.status === 404) return null
-  if (!r.ok) throw new Error('تعذَّر تحميل التسجيل')
+  if (!r.ok) throw new Error('تعذّر تحميل التسجيل')
   const data = new Uint8Array(await r.arrayBuffer())
   const key = await crypto.subtle.importKey('raw', unb64(keyText), 'AES-GCM', false, ['decrypt'])
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, key, data.subarray(12))
