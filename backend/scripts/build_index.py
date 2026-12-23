@@ -126,6 +126,8 @@ def main():
     ap.add_argument("--max-usd", type=float, default=0.0, help="on a paid endpoint: stop reading at this spend")
     ap.add_argument("--price", type=float, nargs=2, default=[0.0, 0.0], metavar=("IN", "OUT"),
                     help="USD per million tokens in and out, to count the spend when the provider does not")
+    ap.add_argument("--skip-host", default="", help="leave works whose image is on this host unread for now "
+                                                     "(part of the host name, e.g. wikimedia)")
     ap.add_argument("--read-limit", type=int, default=0, help="read at most this many paintings in this run")
     ap.add_argument("--budget", nargs="+", default=[], help="most calls a model may make this run, as name:calls")
     args = ap.parse_args()
@@ -159,6 +161,9 @@ def main():
 
     todo = [p for p in paintings if p["id"] not in readings]
     todo.sort(key=lambda p: p["id"] not in more_ids)          # the museum works first, in their balanced order
+    if args.skip_host:                                        # a host that refuses us today: its works wait
+        todo = [p for p in todo if args.skip_host not in p.get("image", "")
+                or (s.cache_dir / "read_images" / f"{p['id']}.jpg").exists()]
     if args.read_limit:                                       # a measured sample: works whose image is on disk
         on_disk = [p for p in todo if (s.cache_dir / "read_images" / f"{p['id']}.jpg").exists()]
         todo = (on_disk or todo)[:args.read_limit]

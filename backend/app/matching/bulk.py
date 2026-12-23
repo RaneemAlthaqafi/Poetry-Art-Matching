@@ -78,6 +78,21 @@ class Busy(Exception):
     """The image host asks us to slow down (429, 5xx, a timeout): try again later, nothing is wrong."""
 
 
+def _get(url: str) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=60) as r:
+        return r.read()
+
+
+def _commons_thumb(url: str, width: int = 960) -> str:
+    """The address of a file's stored 960 px thumbnail on upload.wikimedia.org: no redirect, and no
+    rendering on request, which is what Commons rations."""
+    import hashlib
+    name = urllib.parse.unquote(url.split("Special:FilePath/")[1].split("?")[0]).replace(" ", "_")
+    h, q = hashlib.md5(name.encode()).hexdigest(), urllib.parse.quote(name)
+    tail = "" if name.lower().endswith((".jpg", ".jpeg", ".png")) else ".jpg"
+    return f"https://upload.wikimedia.org/wikipedia/commons/thumb/{h[0]}/{h[:2]}/{q}/{width}px-{q}{tail}"
+
+
 def small_image(p: dict, folder: Path) -> bytes:
     """The painting as a JPEG no larger than 768 px, from disk or fetched and shrunk once."""
     from PIL import Image
@@ -86,9 +101,16 @@ def small_image(p: dict, folder: Path) -> bytes:
         return path.read_bytes()
     try:
         url = urllib.parse.quote(p["image"], safe=":/?&=%+,;@()!*'~#$[]")       # some museum file names hold spaces
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            data = r.read()
+        if "Special:FilePath/" in url:
+            # Commons serves an unnamed client the thumbnails it already holds and refuses (429) to render
+            # new ones: ask for the two common stored sizes, and leave the file for later if it has neither
+            try:
+                data = _get(_commons_thumb(url, 960))
+            except OSError:
+                time.sleep(2.0)
+                data = _get(_commons_thumb(url, 1280))
+        else:
+            data = _get(url)
     except OSError as e:
         if getattr(e, "code", 0) in (400, 403, 404, 410, 422):       # gone, or too large to render
             raise ValueError(f"HTTP {e.code}") from e
@@ -124,12 +146,13 @@ def _fetch_host(works: list[dict], folder: Path, ready: queue.Queue, gone, later
         except Busy as e:
             refused += 1
             log.info("%s will not serve %s now (%s)", p["image"].split("/")[2], p["id"], e)
-            if tries < 2:
+            if tries < 1 and "wikimedia" not in p["image"]:
                 line.append((p, tries + 1))
             else:
                 later(p)
-            if refused >= 3:
+            if refused >= 10:
                 time.sleep(60)
+                refused = 0
         except Exception as e:  # noqa: BLE001 - no image, no reading
             gone(p, f"image: {str(e)[:120]}")
         time.sleep(max(0.0, gap - (time.monotonic() - t)))
@@ -301,7 +324,7 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
             by_host.setdefault(p["image"].split("/")[2], []).append(p)
     fetchers = []
     for host, works in by_host.items():
-        n, gap = (2, 5.0) if "wikimedia" in host else (4, 0.1)      # two slow thumbnails at a time, same pace
+        n, gap = (1, 2.0) if "wikimedia" in host else (4, 0.1)
         fetchers += [threading.Thread(target=_fetch_host, daemon=True, name=f"img-{host}-{i}",
                                       args=(works[i::n], folder, todo, lambda p, why: finish(p, None, why), later, gap))
                      for i in range(n)]
