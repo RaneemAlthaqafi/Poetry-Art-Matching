@@ -2,8 +2,6 @@
 
 A painting for every Arabic poem. Live at **[muallaqa.com](https://muallaqa.com)**.
 
-Two years ago I tried to bring together two things I love, poems and paintings, with a small deep-learning model and a simple site. Vision-language models and text-to-speech have come a long way since, so I rebuilt it. It's a hobby project; I hope you enjoy it as much as I did.
-
 ## What it does
 
 - **Pick a poem.** Around 240k poems by 7,000 poets from [Ashaar](https://huggingface.co/datasets/arbml/ashaar), or write your own lines. Search ignores diacritics and spelling variants, thanks to [dhad](https://github.com/dhad-ai/dhad).
