@@ -52,8 +52,21 @@ INDEX_FIELDS = ("id", "source", "title", "title_ar", "artist", "artist_ar", "dat
 # gods, cherubs and the ring were undressed on the contact sheets more often than not
 _UNDRESSED = re.compile(r"\b(nudes?|naked|semi-nude|half-naked|bare[- ]breasted|unclothed|undressed|nudity|"
                         r"cherub\w*|putti|putto|cupids?|goddess(?:es)?|nymphs?|satyrs?|boxers?|wrestlers?|"
-                        r"bacchan\w+|mythological|deity|deities|gods?|saviou?r|blue-skinned)\b|"
+                        r"bacchan\w+|mythological|deity|deities|gods?|saviou?r|blue-skinned|angels?|angelic)\b|"
                         r"عاري|عارية|عراة|العري|عُري|شبه عار", re.I)
+
+# a manuscript leaf with writing and ornament but no picture: nothing for a poem's imagery to meet
+_WRITING = re.compile(r"calligraph|\bscript\b|\btext\b|verses of poetry|poetic verses|marbled paper|manuscript|"
+                      r"illumination|medallion|arabesque|album cover|book cover|codex|tablet", re.I)
+_PICTURED = re.compile(r"\b(man|men|woman|women|figures?|riders?|horse\w*|king|prince\w*|lovers?|birds?|animals?|"
+                       r"garden|trees?|landscape|battle|hunt\w*|court|portrait|youth|girl|boy|people|warriors?|"
+                       r"dervish|emperor|ruler|musicians?|elephants?|lions?|deer|flowers? in|scene)\b", re.I)
+
+
+def text_only(reading: dict) -> bool:
+    scene = reading.get("scene_en") or ""
+    return bool(_WRITING.search(scene[:170])) and not _PICTURED.search(scene)
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("build_index")
@@ -214,7 +227,7 @@ def main():
     for p in paintings:
         p["reading"] = readings.get(p["id"]) or metadata_reading(p)
     hidden = [p for p in paintings if p["id"] in more_ids and p["id"] in readings and (
-        p["reading"].get("family_friendly") is not True or depicts_religious_figures(p) or p["id"] in SCREENED_OUT
+        p["reading"].get("family_friendly") is not True or depicts_religious_figures(p) or p["id"] in SCREENED_OUT or text_only(p["reading"])
         or _UNDRESSED.search(p["reading"].get("scene_en") or "") or _UNDRESSED.search(p["reading"].get("scene_ar") or ""))]
     out = {p["id"] for p in unread + hidden}
     if more:
