@@ -172,7 +172,7 @@ def reading_for(text: str, fetch: bool = True) -> dict | None:
     """The site's own poem reading (same model, prompt and cache key as app.matching.readings)."""
     import hashlib
     s = get_settings()
-    key = hashlib.sha256(f"{s.text_llm_model}|{text}".encode()).hexdigest()[:24]
+    key = hashlib.sha256(f"{s.text_llm_model.split('/')[-1]}|{text}".encode()).hexdigest()[:24]
     path = s.cache_dir / "poems" / f"reading-{key}.json"
     if path.exists():
         return json.loads(path.read_text("utf-8"))

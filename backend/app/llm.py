@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import httpx
-from openai import BadRequestError, InternalServerError, OpenAI, RateLimitError
+from openai import APIStatusError, BadRequestError, InternalServerError, OpenAI, RateLimitError
 
 from .config import get_settings
 
@@ -154,4 +154,10 @@ def chat_json(model: str, system: str, user_content, max_tokens: int = 900, temp
                 last_err = e
                 log.info("model rejected request shape, retrying without system role: %s", e)
                 break
+            except APIStatusError as e:
+                if e.status_code != 402:
+                    raise
+                _exhausted[model] = time.monotonic()   # prepaid credit ran out: no retry can help
+                log.warning("%s: the provider says the credit is spent (402)", model)
+                raise
     raise last_err or RuntimeError("LLM call failed")
