@@ -338,10 +338,10 @@ export function MobileShell({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ delay: 1.2, duration: 0.3 }}
-              className="absolute bottom-full right-[max(1rem,env(safe-area-inset-right))] mb-2 flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-2xl bg-gold py-1 ps-4 pe-1 text-sm text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)]"
+              className="absolute bottom-full right-[max(1rem,env(safe-area-inset-right))] mb-2 flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-full bg-gold ps-4 text-sm text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)]"
             >
               <span className="whitespace-nowrap">اسمعها، والأبيات تضيء مع الصوت</span>
-              <button onClick={dismissHint} className="grid size-9 shrink-0 place-items-center rounded-full" aria-label="إخفاء التلميح">
+              <button onClick={dismissHint} className="grid size-11 shrink-0 place-items-center rounded-full" aria-label="إخفاء التلميح">
                 <X size={15} />
               </button>
               <span aria-hidden className="absolute -bottom-1 right-9 size-2.5 rotate-45 bg-gold" />
