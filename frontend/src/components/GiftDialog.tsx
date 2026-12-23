@@ -112,7 +112,7 @@ export function GiftDialog({
   const art = own ? ownArt : content === 'poem' ? null : painting
   const withPoem = own || content !== 'painting'
   const [kindChosen, setKind] = useState<'letter' | 'video'>('letter')
-  // publishing: off unless the sender switches it on (or came from the dedications page to do exactly that)
+  // private (a link for one person) unless the sender chooses public, or came from the dedications page to publish
   const [pub, setPub] = useState(wall && publishFirst)
   const focused = wall && publishFirst && pub // the composer of the dedications page: only what a public dedication needs
   const kind = focused ? 'letter' : kindChosen
@@ -360,7 +360,6 @@ export function GiftDialog({
             wall={wall}
             pub={pub}
             onPub={setPub}
-            focused={focused}
             onPublished={(p) => {
               if (own) sessionStorage.removeItem(DRAFT)
               onPublished?.(p)
@@ -404,7 +403,6 @@ function LetterPanel({
   wall,
   pub,
   onPub,
-  focused,
   onPublished,
 }: {
   poem: Poem
@@ -425,7 +423,6 @@ function LetterPanel({
   wall: boolean
   pub: boolean
   onPub: (on: boolean) => void
-  focused: boolean
   onPublished: (p: Published) => void
 }) {
   const [link, setLink] = useState<string | null>(null)
@@ -563,25 +560,68 @@ function LetterPanel({
     try {
       await wallApi.remove(published.dedication.id, published.token)
       setPublished(null)
-      onPub(false)
     } catch {
       setPubError('تعذّر الحذف الآن')
     }
   }
-  // one gold button at a time: publishing while it is switched on and not done, sending otherwise
-  const publishIsNext = pub && !published
   const canShare = 'share' in navigator
 
   const btn = 'btn-ghost !justify-center !py-2 text-sm max-lg:min-h-11'
   return (
     <div className="mt-4">
-      {!focused && (
-        <p className="text-xs leading-6 text-muted">
-          يكسر الختم فيرى {own ? 'كلماتك' : verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
-          {take ? (inside ? ' ويسمع صوتك' : '') : verses.length && recite ? ' ويسمع إلقاءها' : ''}. النص داخل الرابط نفسه، لا يُحفظ عندنا.
-        </p>
+      {wall && (
+        <div role="radiogroup" aria-label="من يقرأ الإهداء" className="grid grid-cols-2 gap-1 rounded-3xl bg-ink p-1">
+          {(
+            [
+              [false, 'خاصّ', 'رابط لمن تهديه', Lock],
+              [true, 'عامّ', 'في صفحة الإهداءات', Megaphone],
+            ] as const
+          ).map(([value, label, hint, Icon]) => (
+            <button
+              key={label}
+              role="radio"
+              aria-checked={pub === value}
+              onClick={() => onPub(value)}
+              className={`flex min-h-12 flex-col items-center justify-center rounded-[1.25rem] px-2 py-1.5 transition ${pub === value ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
+            >
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-sm">
+                <Icon size={14} className={pub === value ? 'text-gold' : ''} /> {label}
+              </span>
+              <span className="whitespace-nowrap text-[11px] leading-4 opacity-75">{hint}</span>
+            </button>
+          ))}
+        </div>
       )}
-      {take && !focused && (
+      <p className={`text-xs leading-6 text-muted ${wall ? 'mt-2' : ''}`}>
+        {pub ? (
+          <>
+            يقرؤها كل زائر، وتظهر لمن يبحث عن اسم من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
+            {take && (
+              <>
+                {' '}
+                {pubVoice ? (
+                  <span className="text-paper-dim">
+                    وصوتك معها غير مشفّر: يسمعه كل من يفتحها، ويُحذف بعد {(voices?.ttl_days ?? 30).toLocaleString('ar-EG')} يوماً.
+                  </span>
+                ) : (
+                  'تُنشر الكلمات بلا صوتك.'
+                )}{' '}
+                {!published && (
+                  <button onClick={() => setPubVoice(!pubVoice)} className="inline-flex min-h-8 items-center px-1 text-gold underline underline-offset-4">
+                    {pubVoice ? 'بلا صوتي' : 'مع صوتي'}
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            لا يفتحها إلا من معه الرابط: يكسر الختم فيرى {own ? 'كلماتك' : verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
+            {take ? (inside ? ' ويسمع صوتك' : '') : verses.length && recite ? ' ويسمع إلقاءها' : ''}. النص داخل الرابط نفسه، لا يُحفظ عندنا.
+          </>
+        )}
+      </p>
+      {take && !pub && (
         <div className="mt-3 rounded-xl border border-gold/30 bg-gold/5 p-3">
           {canStore && (
             <div className="mb-3 flex flex-wrap gap-2 text-xs">
@@ -655,14 +695,14 @@ function LetterPanel({
       )}
 
       {/* the private letter: one clear way to send it, the others beside it */}
-      {!focused && (
+      {!pub && (
         <div className="mt-3 grid grid-cols-3 gap-2">
           {canShare ? (
-            <button onClick={share} disabled={!link} className={`col-span-3 h-12 text-base ${publishIsNext ? 'btn-ghost' : 'btn-gold'} !py-0`}>
+            <button onClick={share} disabled={!link} className={`col-span-3 h-12 text-base btn-gold !py-0`}>
               <Share2 size={16} /> أرسل الرسالة
             </button>
           ) : (
-            <button onClick={copy} disabled={!link} className={`col-span-3 h-12 text-base ${publishIsNext ? 'btn-ghost' : 'btn-gold'} !py-0`}>
+            <button onClick={copy} disabled={!link} className={`col-span-3 h-12 text-base btn-gold !py-0`}>
               {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'نُسخ الرابط، أرسله لمن تحب' : 'انسخ رابط الرسالة'}
             </button>
           )}
@@ -684,10 +724,13 @@ function LetterPanel({
         </div>
       )}
 
-      {wall && (
-        <div className={focused ? '' : `mt-4 rounded-xl border p-3 ${pub ? 'border-gold/40 bg-gold/5' : 'border-line/70'}`}>
+      {!pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}
+
+      {/* public: one press, named for what it does */}
+      {wall && pub && (
+        <div className="mt-3">
           {published ? (
-            <div className="space-y-2 text-xs leading-6 text-paper-dim">
+            <div className="space-y-2 rounded-xl border border-gold/40 bg-gold/5 p-3 text-xs leading-6 text-paper-dim">
               <p className="text-sm text-paper">
                 <Check size={14} className="inline text-gold" /> عُلِّق إهداؤك في الإهداءات العامة{published.dedication.voice ? ' بصوتك' : ''}.
               </p>
@@ -714,36 +757,10 @@ function LetterPanel({
             </div>
           ) : (
             <>
-              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-                <span className="min-w-0">
-                  <span className="block text-sm text-paper">انشرها في الإهداءات العامة</span>
-                  <span className="block text-xs leading-5 text-muted">يقرؤها كل زائر باسم من تهديه{from.trim() ? ' واسمك' : ''}، وتحذفها متى شئت.</span>
-                </span>
-                <input type="checkbox" role="switch" checked={pub} onChange={(e) => onPub(e.target.checked)} className="peer sr-only" />
-                <span
-                  aria-hidden
-                  className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-gold peer-focus-visible:outline-2 peer-focus-visible:outline-gold after:absolute after:start-0.5 after:top-0.5 after:size-6 after:rounded-full after:bg-paper after:transition-transform peer-checked:after:-translate-x-5"
-                />
-              </label>
-              {pub && (
-                <div className="mt-2">
-                  {take && (
-                    <label className="mb-2 flex min-h-11 cursor-pointer items-start gap-2 text-xs leading-6 text-paper">
-                      <input type="checkbox" checked={pubVoice} onChange={(e) => setPubVoice(e.target.checked)} className="mt-1.5 size-4 shrink-0 accent-[#d6b26e]" />
-                      <span>
-                        وصوتي معها.{' '}
-                        <span className="text-paper-dim">
-                          الصوت المنشور ليس مشفّراً: يسمعه كل من يفتح الصفحة، ويُحذف بعد {(voices?.ttl_days ?? 30).toLocaleString('ar-EG')} يوماً أو متى حذفت الإهداء.
-                        </span>
-                      </span>
-                    </label>
-                  )}
-                  <button onClick={publish} disabled={!!missing || publishing} className="btn-gold h-12 w-full !py-0 text-base">
-                    {publishing ? <Loader2 size={16} className="animate-spin" /> : <Megaphone size={16} />} {withVoice ? 'انشرها بصوتي للجميع' : 'انشرها للجميع'}
-                  </button>
-                  {(pubError || missing) && <p className={`mt-2 text-xs ${pubError ? 'text-rose' : 'text-muted'}`}>{pubError ?? missing}</p>}
-                </div>
-              )}
+              <button onClick={publish} disabled={!!missing || publishing} className="btn-gold h-12 w-full !py-0 text-base">
+                {publishing ? <Loader2 size={16} className="animate-spin" /> : <Megaphone size={16} />} انشرها للجميع
+              </button>
+              {(pubError || missing) && <p className={`mt-2 text-xs ${pubError ? 'text-rose' : 'text-muted'}`}>{pubError ?? missing}</p>}
             </>
           )}
         </div>
