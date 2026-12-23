@@ -21,8 +21,10 @@ Cost: free with Gemma 4 on Google AI Studio (one call per painting, throttled by
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -45,6 +47,10 @@ MORE_FILE = "more_paintings.json"              # written by scripts/collect_pain
 INDEX_FIELDS = ("id", "source", "title", "title_ar", "artist", "artist_ar", "date", "style", "medium", "tags",
                 "alt_text", "fame", "thumb", "image", "image_large", "link", "licence", "world")
 
+# a model that calls a painting family friendly and then describes bare bodies is not believed
+_UNDRESSED = re.compile(r"\b(nudes?|naked|semi-nude|half-naked|bare[- ]breasted|unclothed|undressed|nudity)\b|"
+                        r"عاري|عارية|عراة|العري|عُري|شبه عار", re.I)
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("build_index")
 
@@ -56,12 +62,17 @@ def _safe_fetch(url: str):
         log.warning("thumbnail %s: %s", url[-60:], e)
 
 
-def embed_paintings(paintings: list[dict]) -> np.ndarray:
+def embed_paintings(paintings: list[dict], part: tuple[int, int] | None = None) -> np.ndarray | None:
     """Three views of each painting, shape (N, 3, dim): what it shows (the reading), the Arabic verses
-    written for it, and the Arabic poems it suits (motifs). A missing view repeats the reading."""
+    written for it, and the Arabic poems it suits (motifs). A missing view repeats the reading.
+
+    Only paintings whose reading is new are embedded: the rest come from the index already on disk
+    or from data/cache/painting_vectors, where every painting's vectors are saved as soon as they are
+    made (an hour of CPU is never lost to a stopped run). With `part` = (k, n) only every n-th new
+    painting is embedded and nothing is returned: n processes can share the work, then a plain run
+    finds everything in the cache."""
     views = [[f"{reading_to_text(p['reading'])}\nTitle: {p['title']} — {p['artist']}",
               poetic_text(p["reading"]), motifs_text(p["reading"])] for p in paintings]
-    # reuse the vectors of an earlier index for paintings whose texts have not changed
     s = get_settings()
     known: dict[tuple, np.ndarray] = {}
     try:
@@ -74,18 +85,25 @@ def embed_paintings(paintings: list[dict]) -> np.ndarray:
     except (OSError, ValueError):
         pass
     keys = [(p["id"], json.dumps(p["reading"], sort_keys=True, ensure_ascii=False)) for p in paintings]
-    new = [i for i, k in enumerate(keys) if k not in known]
+    folder = s.cache_dir / "painting_vectors"
+    folder.mkdir(parents=True, exist_ok=True)
+    files = [folder / f"{pid}.{hashlib.sha1(reading.encode()).hexdigest()[:10]}.npy" for pid, reading in keys]
+    new = [i for i, k in enumerate(keys) if k not in known and not files[i].exists()]
     log.info("embedding %d paintings, reusing %d", len(new), len(paintings) - len(new))
-    flat = [t for i in new for t in views[i] if t]
-    vecs = iter(embedder.embed_documents(flat)) if flat else iter(())
-    out = []
-    for i, v in enumerate(views):
-        if keys[i] in known:
-            out.append(known[keys[i]])
-            continue
-        row = [next(vecs) if t else None for t in v]
-        out.append(np.asarray([x if x is not None else row[0] for x in row]))
-    return np.asarray(out, dtype=np.float32)
+    if part:
+        new = new[part[0]::part[1]]
+    for start in range(0, len(new), 48):                  # saved every 48 paintings (about a minute)
+        chunk = new[start:start + 48]
+        flat = [t for i in chunk for t in views[i] if t]
+        # batches of 4: on a laptop CPU a third faster than 16 (1.1 s against 1.6 s per reading)
+        vecs = iter(embedder.embed_documents(flat, batch_size=4))
+        for i in chunk:
+            row = [next(vecs) if t else None for t in views[i]]
+            np.save(files[i], np.asarray([x if x is not None else row[0] for x in row], dtype=np.float32))
+        log.info("embedded %d/%d", start + len(chunk), len(new))
+    if part:
+        return None
+    return np.asarray([known[k] if k in known else np.load(f) for k, f in zip(keys, files)], dtype=np.float32)
 
 
 def main():
@@ -97,8 +115,10 @@ def main():
     ap.add_argument("--readings-only", action="store_true", help="read the paintings, skip the embeddings")
     ap.add_argument("--cached-only", action="store_true", help="index only the paintings already read, no VLM calls")
     ap.add_argument("--more", action="store_true", help=f"also the museum works in data/cache/{MORE_FILE}")
-    ap.add_argument("--models", nargs="+", help="free models that read in parallel, as name or name:rpm:threads "
+    ap.add_argument("--models", nargs="+", help="free models that read in parallel, as name or name:rpm:threads:batch "
                     f"(default with --more: {' '.join(bulk.FREE_MODELS)})")
+    ap.add_argument("--embed-part", help="k/n: embed only every n-th new painting into the vector cache and stop "
+                    "(run n of these side by side, then once more without it)")
     ap.add_argument("--budget", nargs="+", default=[], help="most calls a model may make this run, as name:calls")
     args = ap.parse_args()
     s = get_settings()
@@ -137,8 +157,9 @@ def main():
             models = {}
             for spec in args.models:
                 name, *nums = spec.split(":")
-                rpm, threads = bulk.FREE_MODELS.get(name, (10, 4))
-                models[name] = (int(nums[0]) if nums else rpm, int(nums[1]) if len(nums) > 1 else threads)
+                spec = list(bulk.FREE_MODELS.get(name, (10, 4, 1)))
+                spec[:len(nums)] = [int(x) for x in nums]
+                models[name] = tuple(spec)
         report = bulk.read_paintings(todo, cache_path, models,
                                      {b.split(":")[0]: int(b.split(":")[1]) for b in args.budget})
         (s.cache_dir / "painting_readings.report.json").write_text(json.dumps(report, indent=1), "utf-8")
@@ -176,12 +197,17 @@ def main():
     for p in paintings:
         p["reading"] = readings.get(p["id"]) or metadata_reading(p)
     hidden = [p for p in paintings if p["id"] in more_ids and p["id"] in readings and (
-        p["reading"].get("family_friendly") is not True or depicts_religious_figures(p))]
+        p["reading"].get("family_friendly") is not True or depicts_religious_figures(p)
+        or _UNDRESSED.search(p["reading"].get("scene_en") or "") or _UNDRESSED.search(p["reading"].get("scene_ar") or ""))]
     out = {p["id"] for p in unread + hidden}
     if more:
         log.info("museum works: %d indexed, %d not read yet, %d left out (not family friendly or religious scene)",
                  len(more) - len(out), len(unread), len(hidden))
     paintings = [p for p in paintings if p["id"] not in out]
+    if args.embed_part:
+        k, n = map(int, args.embed_part.split("/"))
+        embed_paintings(paintings, (k, n))
+        return
     vecs = embed_paintings(paintings)
 
     (s.index_dir / "paintings.json").write_text(json.dumps(paintings, ensure_ascii=False), "utf-8")

@@ -3,10 +3,12 @@
 Every painting gets the same reading as before (prompts.PAINTING_SYSTEM). What changes is the plumbing:
   * the image is fetched once, shrunk to 768 px (JPEG q80) and kept on disk: a third of the tokens,
     and a retry never downloads again. Each image host is asked at its own pace by its own thread
-    (Wikimedia Commons one request a second), apart from the models;
+    (Wikimedia Commons one request every 2.5 s), apart from the models;
   * each model has its own requests-per-minute pace and worker threads; a 429 pauses that model (as
     long as the answer says, else doubling), a 503 makes one thread wait a few seconds, a daily-quota
     429 retires the model for the run, and its paintings go back to the queue for the other models;
+  * limits count requests, not images, so a request carries several paintings, each numbered and
+    answered in order; a painting whose answer is malformed is asked again alone;
   * every answer is validated (all fields present and non-empty, family_friendly a real boolean); a
     malformed one is asked again once, and a painting that fails on every attempt is dropped;
   * readings are appended to the JSONL as they arrive, so the run resumes where it stopped.
@@ -22,6 +24,7 @@ import random
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -35,14 +38,15 @@ log = logging.getLogger(__name__)
 
 USER_AGENT = "OpenAccessArtIndex/1.0 (public-domain collection builder; polite, cached)"
 LONG_SIDE = 768
-# model -> (requests per minute kept under the free tier's limit, threads). Measured on Google AI
-# Studio's free tier: Gemma 4 allows 30 a minute per model and thinks for 30-40 s per painting,
-# Flash-Lite allows 15 a minute and answers in 2-3 s.
-FREE_MODELS: dict[str, tuple[int, int]] = {
-    "gemma-4-31b-it": (28, 20),
-    "gemma-4-26b-a4b-it": (28, 20),
-    "gemini-3.1-flash-lite-preview": (13, 3),
-    "gemini-3-flash-preview": (8, 3),
+# model -> (requests per minute kept under the free tier's limit, threads, paintings per request).
+# Measured on Google AI Studio's free tier: Gemma 4 allows 30 requests a minute per model, thinks for
+# 30-40 s per painting and is often overloaded (503); Flash-Lite allows 15 a minute and answers in 2-3 s;
+# Flash allows 20 requests a day. Limits count requests, so several paintings share one.
+FREE_MODELS: dict[str, tuple[int, int, int]] = {     # ...and paintings per request
+    "gemma-4-31b-it": (28, 20, 2),
+    "gemma-4-26b-a4b-it": (28, 20, 2),
+    "gemini-3.1-flash-lite-preview": (13, 4, 4),
+    "gemini-3.1-flash-lite": (13, 4, 4),
 }
 MAX_ATTEMPTS = 4          # per painting, over all models
 
@@ -81,7 +85,8 @@ def small_image(p: dict, folder: Path) -> bytes:
     if path.exists():
         return path.read_bytes()
     try:
-        req = urllib.request.Request(p["image"], headers={"User-Agent": USER_AGENT})
+        url = urllib.parse.quote(p["image"], safe=":/?&=%+,;@()!*'~#$[]")       # some museum file names hold spaces
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=60) as r:
             data = r.read()
     except OSError as e:
@@ -103,30 +108,31 @@ def small_image(p: dict, folder: Path) -> bytes:
 
 
 def _fetch_host(works: list[dict], folder: Path, ready: queue.Queue, gone, later, gap: float):
-    """One thread per image host, `gap` seconds between requests. When the host says slow down, the
-    thread rests (30 s, doubling) and widens its gap; a work still refused after that is left for
-    the next run, not dropped."""
-    rest = 30.0
-    for p in works:
-        for attempt in range(5):
-            t = time.monotonic()
-            try:
-                small_image(p, folder)
-                ready.put((p, 0))
-                break
-            except Busy as e:
-                log.info("%s asks to slow down (%s): resting %.0f s", p["image"].split("/")[2], e, rest)
-                time.sleep(rest)
-                rest, gap = min(rest * 2, 300), min(gap * 1.5, 6)
-            except Exception as e:  # noqa: BLE001 - no image, no reading
-                gone(p, f"image: {str(e)[:120]}")
-                break
-            finally:
-                time.sleep(max(0.0, gap - (time.monotonic() - t)))
-        else:
-            later(p)
-        if rest > 30 and attempt == 0:
-            rest = max(30.0, rest / 2)
+    """One thread per image host, `gap` seconds between requests. A work the host will not serve now
+    (429: often one very large original it must scale) goes to the back of the line while the others
+    go on; refused three times, it is left for the next run, not dropped. Several refusals in a row
+    mean the host wants a slower client: the thread rests a minute."""
+    line = [(p, 0) for p in works]
+    refused = 0
+    while line:
+        p, tries = line.pop(0)
+        t = time.monotonic()
+        try:
+            small_image(p, folder)
+            ready.put((p, 0))
+            refused = 0
+        except Busy as e:
+            refused += 1
+            log.info("%s will not serve %s now (%s)", p["image"].split("/")[2], p["id"], e)
+            if tries < 2:
+                line.append((p, tries + 1))
+            else:
+                later(p)
+            if refused >= 3:
+                time.sleep(60)
+        except Exception as e:  # noqa: BLE001 - no image, no reading
+            gone(p, f"image: {str(e)[:120]}")
+        time.sleep(max(0.0, gap - (time.monotonic() - t)))
 
 
 # -- one model's pace -------------------------------------------------------------------------------
@@ -181,20 +187,43 @@ class Pace:
             self.tokens_out += getattr(usage, "completion_tokens", 0) or 0
 
 
-def _ask(model: str, p: dict, image: bytes, note: str = ""):
-    meta = (f"العنوان: {p['title']} {p.get('title_ar', '')} | الفنان: {p['artist']} | التاريخ: {p['date']} | "
+def _meta(p: dict) -> str:
+    return (f"العنوان: {p['title']} {p.get('title_ar', '')} | الفنان: {p['artist']} | التاريخ: {p['date']} | "
             f"الأسلوب: {p.get('style', '')}")
-    content = [
-        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}},
-        {"type": "text", "text": f"{meta}\nصف هذه اللوحة وفق الصيغة المطلوبة.{note}"},
-    ]
-    resp = client().with_options(max_retries=0, timeout=150).chat.completions.create(
-        model=model, temperature=0.3, max_tokens=max(1100, get_settings().llm_min_tokens),
+
+
+def _picture(image: bytes) -> dict:
+    return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}}
+
+
+def _ask(model: str, works: list[tuple[dict, bytes]], note: str = ""):
+    """One painting: the prompt as it always was, one object back. Several: each numbered with its
+    image, one array back in the same order (a request, not an image, is what free tiers count)."""
+    if len(works) == 1:
+        p, image = works[0]
+        content = [_picture(image), {"type": "text", "text": f"{_meta(p)}\nصف هذه اللوحة وفق الصيغة المطلوبة.{note}"}]
+    else:
+        content = []
+        for n, (p, image) in enumerate(works, 1):
+            content += [{"type": "text", "text": f"لوحة {n}: {_meta(p)}"}, _picture(image)]
+        content.append({"type": "text", "text": (
+            f"هذه {len(works)} لوحات مستقلة. صف كل لوحة على حدة وفق الصيغة المطلوبة كاملةً وبالتفصيل نفسه كما لو "
+            f"كانت وحدها (المشهد في ثلاث جمل وافية، وثلاثة عناصر أو أربعة في كل قائمة، وأربعة أشطر تماماً)، "
+            f"دون أن تخلط بينها. "
+            f"أجب بمصفوفة JSON فقط فيها {len(works)} كائنات بترتيب اللوحات، وأضف إلى كل كائن الحقل \"n\" برقم اللوحة.")})
+    resp = client().with_options(max_retries=0, timeout=150 + 30 * len(works)).chat.completions.create(
+        model=model, temperature=0.3, max_tokens=max(1100, get_settings().llm_min_tokens) + 900 * (len(works) - 1),
         messages=[{"role": "system", "content": PAINTING_SYSTEM}, {"role": "user", "content": content}])
-    return _extract_json(resp.choices[0].message.content or ""), resp.usage
+    answer = _extract_json(resp.choices[0].message.content or "")
+    if len(works) == 1:
+        return [answer[0] if isinstance(answer, list) and len(answer) == 1 else answer], resp.usage
+    if not isinstance(answer, list) or len(answer) != len(works) or any(
+            not isinstance(r, dict) or r.pop("n", n) != n for n, r in enumerate(answer, 1)):
+        raise ValueError(f"expected {len(works)} numbered readings")
+    return answer, resp.usage
 
 
-def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tuple[int, int]] | None = None,
+def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tuple] | None = None,
                    budget: dict[str, int] | None = None) -> dict:
     """Read every painting not yet in cache_path; returns counts, throughput and tokens per model.
     `budget` caps the calls a model may make in this run (to leave some of a daily quota alone)."""
@@ -213,7 +242,8 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
     log.info("reading %d paintings (%d already done) with %s", n_todo, len(paintings) - n_todo, list(models))
     if not n_todo:
         return {"read": 0, "dropped": 0, "left": 0}
-    paces = {m: Pace(m, rpm) for m, (rpm, _) in models.items()}
+    paces = {m: Pace(m, spec[0]) for m, spec in models.items()}
+    batch = {m: spec[2] if len(spec) > 2 else 1 for m, spec in models.items()}
     write_lock = threading.Lock()
     state = {"read": 0, "dropped": 0, "pending": n_todo, "no_image_yet": 0}
     t0 = time.monotonic()
@@ -242,7 +272,8 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
             state["no_image_yet"] += 1
             state["pending"] -= 1
 
-    # images arrive from each host at that host's pace (Wikimedia: one a second; museums' CDNs: faster)
+    # images arrive from each host at that host's pace (museums' CDNs: fast; Wikimedia Commons answers
+    # 429 to a generic client above roughly one thumbnail every two seconds)
     by_host: dict[str, list[dict]] = {}
     for p in waiting:
         if (folder / f"{p['id']}.jpg").exists():
@@ -251,7 +282,7 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
             by_host.setdefault(p["image"].split("/")[2], []).append(p)
     fetchers = []
     for host, works in by_host.items():
-        n, gap = (1, 1.0) if "wikimedia" in host else (4, 0.1)
+        n, gap = (1, 2.5) if "wikimedia" in host else (4, 0.1)
         fetchers += [threading.Thread(target=_fetch_host, daemon=True, name=f"img-{host}-{i}",
                                       args=(works[i::n], folder, todo, lambda p, why: finish(p, None, why), later, gap))
                      for i in range(n)]
@@ -265,15 +296,31 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
             todo.put((p, attempts + 1))
 
     def work(model: str):
-        pace = paces[model]
+        pace, size = paces[model], batch.get(model, 1)
         while state["pending"] > 0 and not pace.retired:
             try:
-                p, attempts = todo.get(timeout=3)
+                works = [todo.get(timeout=3)]
             except queue.Empty:
                 continue
-            image = small_image(p, folder)                    # on disk since the fetch stage
+            # a first reading shares its request with others; a painting asked again is asked alone
+            while works[0][1] == 0 and len(works) < size:
+                try:
+                    nxt = todo.get_nowait()
+                except queue.Empty:
+                    break
+                if nxt[1] == 0:
+                    works.append(nxt)
+                else:
+                    todo.put(nxt)
+                    break
+
+            def back():
+                for w in works:
+                    todo.put(w)
+
+            images = [(p, small_image(p, folder)) for p, _ in works]     # on disk since the fetch stage
             if not pace.wait():
-                todo.put((p, attempts))
+                back()
                 break
             with pace.lock:
                 if model in budget:
@@ -281,24 +328,25 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
                         pace.retired = True
                     budget[model] -= 1
             if pace.retired:
-                todo.put((p, attempts))
+                back()
                 break
             try:
-                r, usage = _ask(model, p, image)
-                problem = validate(r)
-                if problem:                                   # asked again once, told what was wrong
+                answers, usage = _ask(model, images)
+                problems = [validate(r) for r in answers]
+                if len(works) == 1 and problems[0]:           # asked again once, told what was wrong
                     pace.wait()
-                    r, usage = _ask(model, p, image, f"\n(الإجابة السابقة ناقصة: {problem}. أعد الكائن كاملاً.)")
-                    problem = validate(r)
-                if problem:
-                    pace.failed += 1
-                    again(p, attempts + 1, f"malformed: {problem}")       # counts double: two calls spent
-                else:
-                    pace.good(usage)
-                    finish(p, r, model=model)
+                    answers, usage = _ask(model, images, f"\n(الإجابة السابقة ناقصة: {problems[0]}. أعد الكائن كاملاً.)")
+                    problems = [validate(r) for r in answers]
+                pace.good(usage)
+                for (p, attempts), r, problem in zip(works, answers, problems):
+                    if problem:
+                        pace.failed += 1
+                        again(p, attempts + (len(works) == 1), f"malformed: {problem}")
+                    else:
+                        finish(p, r, model=model)
             except RateLimitError as e:
                 body = getattr(getattr(e, "response", None), "text", "") or str(e)
-                todo.put((p, attempts))                       # the model's limit, not the painting's fault
+                back()                                        # the model's limit, not the paintings' fault
                 if "PerDay" in body:
                     log.warning("%s: daily quota used up, retired for this run", model)
                     pace.retired = True
@@ -307,26 +355,29 @@ def read_paintings(paintings: list[dict], cache_path: Path, models: dict[str, tu
                     log.info("%s: rate limit, resting %s s", model, m.group(1) if m else pace.backoff)
                     pace.pause(min(float(m.group(1)) + 1, 90) if m else None)
             except (APITimeoutError, APIConnectionError) as e:
-                log.info("%s on %s: %s", model, p["id"], type(e).__name__)
+                log.info("%s on %s: %s", model, works[0][0]["id"], type(e).__name__)
                 pace.failed += 1
                 pace.pause(10)
-                again(p, attempts, "timeout")
+                for p, attempts in works:
+                    again(p, attempts, "timeout")
             except APIStatusError as e:
                 pace.failed += 1
-                log.info("%s on %s: HTTP %s", model, p["id"], e.status_code)
+                log.info("%s on %s: HTTP %s", model, works[0][0]["id"], e.status_code)
                 if e.status_code >= 500:                      # "high demand": this thread waits a little;
-                    todo.put((p, attempts))                   # the others keep trying, most get through
+                    back()                                    # the others keep trying, most get through
                     pace.busy()
                     time.sleep(6 + 6 * random.random())
-                else:                                         # 400: this image or prompt is refused
-                    again(p, attempts + 1, f"refused: {e.status_code}")
-            except Exception as e:  # noqa: BLE001 - no JSON, an empty answer: the painting is never lost
+                else:                                         # 400: an image or the prompt is refused
+                    for p, attempts in works:
+                        again(p, attempts + (len(works) == 1), f"refused: {e.status_code}")
+            except Exception as e:  # noqa: BLE001 - no JSON, an empty answer: the paintings are never lost
                 pace.failed += 1
-                log.info("%s on %s: %s %s", model, p["id"], type(e).__name__, str(e)[:100])
-                again(p, attempts, f"no JSON: {str(e)[:80]}")
+                log.info("%s on %s: %s %s", model, works[0][0]["id"], type(e).__name__, str(e)[:100])
+                for p, attempts in works:
+                    again(p, attempts, f"no JSON: {str(e)[:80]}")
 
     threads = [threading.Thread(target=work, args=(m,), daemon=True, name=f"{m}-{i}")
-               for m, (_, n) in models.items() for i in range(n)]
+               for m, spec in models.items() for i in range(spec[1])]
     for t in threads:
         t.start()
     for t in threads:

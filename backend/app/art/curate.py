@@ -57,7 +57,9 @@ _SACRED = re.compile(
     r"buddha|bodhisattva|jina|tirthankara|avatars?|ramayana|bhagavata|mahabharata|gita|kalpasutra|deity|"
     r"deities|god|goddess|gods|tantric|mandala|lama|arhats?|luohans?|guanyin|amitabha|thangka|shaka|"
     r"kannon|jizo|daoist immortals?|sutra|jain|mahavira|kalakacharya|perfection of wisdom|shotoku|hotei|"
-    r"daruma|bodhidharma|rakan|nirvana|monastery|temple banner|zeus|jupiter|juno|minerva|mars and|hercules|sacrifice of)\b", re.I)
+    r"daruma|bodhidharma|rakan|nirvana|monastery|temple banner|ravana|jatayu|lakshmana|sugriva|arjuna|"
+    r"pandavas?|kauravas?|bhima|draupadi|yudhishthira|razm-?nama|harivamsa|bhagavad|shrine|worshipp?\w*|puja|"
+    r"hindus?|zeus|jupiter|juno|minerva|mars and|hercules|sacrifice of)\b", re.I)
 
 
 # the courts and cities whose miniatures are secular: lovers, gardens, hunts, feasts, night scenes
@@ -78,6 +80,11 @@ def excluded(p: dict) -> str | None:
         return "religious or sacred figures"           # devotional leaves; Buddhist and Jain manuscripts
     if (p.get("year") or 0) > LATEST_YEAR:
         return "after 1930"
+    if re.search(r"\b(composition|abstract\w*|untitled|improvisation|construction)\b", title, re.I):
+        return "not a painting"                        # abstract work: nothing a poem's imagery can meet
+    if p["src"] == "met" and p.get("department") == "Islamic Art" and not re.search(
+            r"watercolor|gold|colou?rs?|gouache|tempera|pigments?|oil", p.get("medium") or "", re.I):
+        return "not a painting"                        # ink drawings and sketches
     if p["src"] == "cma" and p.get("klass") == "Manuscript" and not re.search(
             r"opaque watercolor|gouache|gum tempera|ink and color|ink, color|color on paper|tempera", kind, re.I):
         return "not a painting"
@@ -257,7 +264,9 @@ def curate(candidates: list[dict], existing: list[dict], target: int = 4400,
     have_keys = {work_key(p) for p in existing}
     have_artist = Counter(_fold(p.get("artist")) for p in existing)
 
-    keep = list(keep)
+    before = len(keep)
+    keep = [p for p in keep if not excluded(p)]          # the rules may have tightened since
+    report["excluded"]["earlier choice, now against a rule"] = before - len(keep)
     kept_ids = {p["id"] for p in keep}
     pool, seen_keys, seen_qids = [], {work_key(p) for p in keep}, {p["qid"] for p in keep if p.get("qid")}
     # museums' own records first: where a work is offered twice the open-access museum image is kept
