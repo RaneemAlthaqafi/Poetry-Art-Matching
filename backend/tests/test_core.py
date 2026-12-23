@@ -178,3 +178,62 @@ def test_horse_gate_follows_the_opening_not_one_battle_verse():
     assert horses_welcome(love + battle, {"themes": ["الفروسية", "فخر"]})
     assert horses_welcome(battle.strip() + "\n" + love, None)
     assert not horses_welcome(love, {"themes": ["الحرب"]})
+
+
+# -- more paintings: curation before any model call, validation after ------------------------------
+def _work(**kw):
+    base = {"id": "met-1", "src": "met", "title": "Landscape with a River", "artist": "A Painter", "image": "http://x/y.jpg",
+            "tags": [], "desc": "", "klass": "Paintings", "medium": "Oil on canvas", "department": "European Paintings"}
+    return {**base, **kw}
+
+
+def test_curation_leaves_out_what_the_site_hides():
+    from app.art.curate import excluded
+    assert excluded(_work()) is None
+    assert excluded(_work(title="Folio from a Shahnama", tags=["Prophets"])) == "religious or sacred figures"
+    assert excluded(_work(title="The Mi'raj of the Prophet on Buraq")) == "religious or sacred figures"
+    assert excluded(_work(title="Krishna and Radha in a Grove")) == "religious or sacred figures"
+    assert excluded(_work(title="Bathers by a Stream")) == "nudity-prone subject"
+    assert excluded(_work(title="Evening", tags=["Female Nudes"])) == "nudity-prone subject"
+    assert excluded(_work(title="Page of Calligraphy")) == "not a painting"
+    assert excluded(_work(title="The Beheading of a Rebel")) == "violence"
+    assert excluded(_work(title="Composition", year=1955)) == "after 1930"
+
+
+def test_curation_worlds_quotas_and_duplicates():
+    from app.art.curate import curate, work_key, world
+    assert world(_work(title="An Arab Caravan at an Oasis")) == "desert"
+    assert world(_work(title="Ruins of a Temple by Moonlight")) == "ruins"
+    assert world(_work(title="Laila and Majnun", department="Islamic Art", medium="Opaque watercolor on paper")) == "miniature"
+    assert world(_work(src="wd", title="Untitled", why=["orientalist"])) == "desert"
+    assert work_key({"title": "The Harvesters", "artist": "Pieter Bruegel the Elder"}) == \
+        work_key({"title": "Harvesters", "artist": "Pieter Bruegel"})
+    existing = [{"id": "wd-Q1", "title": "The Harvesters", "artist": "Pieter Bruegel the Elder"}]
+    pool = [_work(id="met-2", title="Harvesters", artist="Pieter Bruegel")] + \
+           [_work(id=f"met-{i}", title=f"Moonlit Night {i}", artist="One Painter") for i in range(10, 50)]
+    chosen, report = curate(pool, existing, target=100)
+    assert report["excluded"]["already in the index"] == 1
+    assert len(chosen) == 20 and report["top_artists"][0][1] == 20           # the cap per artist
+    again, _ = curate(pool, existing, target=100, keep=chosen[:5])
+    assert {p["id"] for p in chosen[:5]} <= {p["id"] for p in again} and len(again) == 20      # an earlier choice stays
+    assert all(3 <= p["fame"] <= 5 for p in chosen)
+
+
+def test_reading_validation():
+    from app.matching.bulk import validate
+    good = {"scene_ar": "قافلة تعبر الصحراء عند الغروب في صمت مهيب", "scene_en": "A caravan crosses the desert at dusk.",
+            "mood": ["سكون"], "emotions": ["حنين"], "themes": ["الصحراء"], "symbols": ["الجمل"], "colors": ["ذهبي"],
+            "time": "غروب", "season": "غير محدد", "family_friendly": True,
+            "verses_ar": ["شطر أول", "شطر ثان"], "motifs_ar": ["الرحيل والظعائن"], "poem_types_ar": ["قصيدة حنين"]}
+    assert validate(good) is None
+    assert validate({**good, "family_friendly": "true"}) == "family_friendly not a boolean"
+    assert validate({**good, "themes": []}) == "themes missing"
+    assert validate({**good, "scene_en": ""}) == "scene_en missing"
+    assert validate([good]) == "not an object"
+
+
+def test_religious_rule_reads_museum_tags():
+    from app.matching.engine import depicts_religious_figures
+    assert depicts_religious_figures({"title": "Folio from a manuscript", "tags": ["Saints", "Men"]})
+    assert depicts_religious_figures({"title": "The Ascension of the Prophet Muhammad"})
+    assert not depicts_religious_figures({"title": "A Caravan Resting", "tags": ["Camels", "Deserts"]})
