@@ -1,5 +1,5 @@
 import { BookOpen, Dices, Feather, Gift, Image, Loader2, PenLine, Search, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api'
 
 type Tab = 'diwan' | 'samples' | 'write'
@@ -63,6 +63,18 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
   const [error, setError] = useState<string | null>(null)
   const [eras, setEras] = useState<{ id: number; name: string }[]>([])
   const [era, setEra] = useState<number | undefined>()
+  const list = useRef<HTMLUListElement>(null)
+  // keyboard: the arrows walk the results, and up from the first returns to the search box
+  const walk = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const all = [...e.currentTarget.querySelectorAll('button')]
+    const at = all.indexOf(document.activeElement as HTMLButtonElement)
+    if (at < 0) return
+    e.preventDefault()
+    const to = all[at + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (to) to.focus()
+    else if (e.key === 'ArrowUp') e.currentTarget.closest('.space-y-3')?.querySelector('input')?.focus()
+  }
 
   useEffect(() => {
     if (enabled) api.eras().then(setEras).catch(() => {})
@@ -137,6 +149,13 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            // keyboard: down (or Enter) steps from the box into what was found
+            if ((e.key === 'ArrowDown' || e.key === 'Enter') && results?.length) {
+              e.preventDefault()
+              list.current?.querySelector('button')?.focus()
+            }
+          }}
           placeholder="ابحث عن قصيدة، بيت، أو شاعر…"
           aria-label="ابحث في مكتبة الشعر"
           className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted lg:py-2.5"
@@ -232,7 +251,7 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
       )}
       {poet && <p className="text-xs text-muted">قصائد {poet.name}</p>}
       {results && (
-        <ul className="scrollbar-thin space-y-1 lg:max-h-80 lg:overflow-y-auto lg:pe-1">
+        <ul ref={list} onKeyDown={walk} className="scrollbar-thin space-y-1 lg:max-h-80 lg:overflow-y-auto lg:pe-1">
           {results.length === 0 && <li className="py-6 text-center text-sm text-muted">لا نتائج</li>}
           {results.map((r) => (
             <li key={r.id}>
@@ -261,8 +280,9 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
 
 function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   const [samples, setSamples] = useState<Poem[]>([])
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
-    api.samples().then(setSamples).catch(() => {})
+    api.samples().then(setSamples).catch(() => {}).finally(() => setLoading(false))
   }, [])
   // a short first screen (a long list reads as a chore), the rest one tap away
   const [kind, setKind] = useState<'all' | 'sung' | 'poet' | 'recited'>('all')
@@ -277,6 +297,11 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   const shown = all ? list : list.slice(0, 8)
   return (
     <>
+    {loading && matchMedia('(min-width: 1024px)').matches && (
+      <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted" role="status">
+        <Loader2 size={15} className="animate-spin text-gold" /> نُحضر المختارات…
+      </p>
+    )}
     {samples.some((p) => p.recordings?.length) && (
       <div className="mb-2 flex flex-wrap gap-1.5">
         {kinds.map(([id, label]) => (

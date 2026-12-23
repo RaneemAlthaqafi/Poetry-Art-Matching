@@ -5,7 +5,8 @@ import type { Ambience } from '../ambience'
 import { api, parseVerses, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
 import { letterLink, sealLetter } from '../gift/letter'
 import { judge, NOBODY, type Recipient } from '../gift/recipient'
-import { RecipientField } from './Recipient'
+import { GiftPreview } from './GiftPreview'
+import { RecipientField, RecipientName } from './Recipient'
 import { WaxSeal } from './LetterView'
 import { arabicDay, deleteVoice, forgetLink, uploadVoice, type StoredVoice } from '../gift/voice'
 import { canMakeVideo, formats, prepareVideo, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
@@ -142,6 +143,12 @@ export function GiftDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // desktop: the gift as it will be opened stands beside the form, and the first field is ready to type in
+  const [wide] = useState(() => matchMedia('(min-width: 1024px) and (pointer: fine)').matches)
+  useEffect(() => {
+    if (wide && !own) document.querySelector<HTMLInputElement>('[role=dialog] input')?.focus()
+  }, [wide, own])
+
   const toggleFx = (k: Ambience) => {
     const next = new Set(fx)
     if (next.has(k)) next.delete(k)
@@ -169,6 +176,20 @@ export function GiftDialog({
         className="panel my-6 w-full min-w-0 max-w-xl !bg-ink-2 p-6 max-lg:my-0 max-lg:max-w-none max-lg:rounded-b-none max-lg:px-5 max-lg:pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))]"
         onClick={(e) => e.stopPropagation()}
       >
+        {wide && (
+          <GiftPreview
+            kind={kind}
+            pub={pub}
+            to={pub && kind === 'letter' && recipient.kind === 'handle' ? recipient.handle && <RecipientName to={recipient.handle} kind="handle" platform={recipient.platform} /> : to.trim()}
+            from={from.trim()}
+            message={message.trim()}
+            title={verses.length ? poem.title : ''}
+            poet={verses.length ? poem.poet : ''}
+            verses={verses}
+            painting={art}
+            seal={seal}
+          />
+        )}
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="font-poem text-3xl text-paper">{heading}</h2>
@@ -583,7 +604,9 @@ function LetterPanel({
       setPubError('تعذّر الحذف الآن')
     }
   }
-  const canShare = 'share' in navigator
+  // a desktop sends by copying the link; the system's share sheet is offered beside it, not instead
+  const wide = matchMedia('(min-width: 1024px) and (pointer: fine)').matches
+  const canShare = 'share' in navigator && !wide
 
   const btn = 'btn-ghost !justify-center !py-2 text-sm max-lg:min-h-11'
   return (
@@ -741,6 +764,12 @@ function LetterPanel({
             <Mail size={14} /> بريد
           </a>
         </div>
+      )}
+
+      {!pub && wide && 'share' in navigator && (
+        <button onClick={share} disabled={!link} className="mx-auto mt-2 block text-xs text-muted underline-offset-4 transition hover:text-gold hover:underline disabled:opacity-40">
+          أو شاركها عبر تطبيقات جهازك
+        </button>
       )}
 
       {!pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}

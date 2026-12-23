@@ -1,5 +1,5 @@
 import { Loader2, Search, X } from 'lucide-react'
-import { useId, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { judge, PLATFORMS, platformOf, readHandle, type Platform, type Recipient } from '../gift/recipient'
 
 const HINT = {
@@ -35,6 +35,19 @@ export function RecipientField({
   const todo = !verdict.ok && typed ? verdict.todo : undefined
   const note = error ?? todo ?? (byHandle ? HINT.handle : search ? undefined : HINT.name)
   const what = byHandle ? 'معرّف' : 'اسم'
+  // an @ or a profile link typed where a name is expected is a handle: go there, and keep the cursor in the box
+  const box = useRef<HTMLInputElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    box.current?.focus()
+  }, [value.kind])
+  const typeName = (text: string) => {
+    if (!/^\s*(@|https?:\/\/)/i.test(text)) return onChange({ ...value, name: text.slice(0, 40) })
+    refocus.current = true
+    onChange({ ...value, kind: 'handle', ...readHandle(text, value.platform) })
+  }
 
   return (
     <div>
@@ -92,9 +105,10 @@ export function RecipientField({
           )}
           <input
             key={value.kind}
+            ref={box}
             type={search ? 'search' : 'text'}
             value={byHandle ? value.handle : value.name}
-            onChange={(e) => onChange(byHandle ? { ...value, ...readHandle(e.target.value, value.platform) } : { ...value, name: e.target.value.slice(0, 40) })}
+            onChange={(e) => (byHandle ? onChange({ ...value, ...readHandle(e.target.value, value.platform) }) : typeName(e.target.value))}
             placeholder={byHandle ? 'اكتب المعرّف' : search ? 'اكتب اسمك الأول…' : 'الاسم الأول لمن تهديه'}
             aria-label={search ? `ابحث في الإهداءات ب${what} من أُهديت إليه` : `${what} من تهديه`}
             aria-invalid={!!error}
