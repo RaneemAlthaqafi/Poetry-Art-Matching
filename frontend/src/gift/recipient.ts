@@ -44,6 +44,7 @@ const NAME_MAX = 24
 const NAME_LETTERS = /^[A-Za-z\u0621-\u064A\u064B-\u0652\u0670\u0640\s]+$/
 // the first names written as two words; anything else in two words is a full name
 const ABD = new Set(['عبد', 'abd', 'abdul', 'abdel'])
+const KUNYA = new Set(['ابو', 'ابا', 'ابي', 'ام', 'abu', 'abou', 'um', 'umm', 'om'])
 const SECOND = new Set(['الله', 'الدين', 'الهدي', 'الاسلام', 'الرحمن'])
 
 /** أحمد = احمد, سارة = ساره, هدى = هدي: how the server compares names. */
@@ -56,7 +57,11 @@ const fold = (s: string) =>
     .toLowerCase()
 
 const compound = (first: string, second: string) =>
-  ABD.has(first) ? second.length >= 3 && (second.startsWith('ال') || /^[a-z]+$/.test(second)) : SECOND.has(second) && first.length >= 2
+  ABD.has(first)
+    ? second.length >= 3 && (second.startsWith('ال') || /^[a-z]+$/.test(second))
+    : KUNYA.has(first)
+      ? second.length >= 2
+      : SECOND.has(second) && first.length >= 2
 
 /** What was typed or pasted as a handle: without spaces or its @, lowercased; a pasted profile link
  *  gives its handle and says which network it is from. */

@@ -76,6 +76,8 @@ def test_one_first_name_and_no_full_names(data):
 
     assert refused("سارة أحمد") == refused("Sara Ahmed") == refused("أحمد العلي") == "full_name"
     assert refused("عبد الله محمد") == refused("محمد بن سلمان") == "full_name"
+    assert refused("أبو فهد العتيبي") == "full_name"
+    assert wall.first_name("أبو فهد")[1] == "ابوفهد" and wall.first_name("أم خالد")[1] == "امخالد"
     assert refused("عبد محمد") == "full_name"                                           # not a compound, a full name
     assert refused("sara99") == refused("سارة_") == refused("@sara") == refused("سارة.") == "bad_name"
     assert refused("ر" * (wall.NAME_MAX + 1)) == "name_long"

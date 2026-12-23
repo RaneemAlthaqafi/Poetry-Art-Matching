@@ -49,6 +49,7 @@ _LETTER = re.compile(r"[A-Za-z\u0621-\u064A]")
 _FIRST_NAME = re.compile(r"[A-Za-z\u0621-\u064A\u064B-\u0652\u0670 ]+")     # letters and their harakat, nothing else
 # The first names that are written as two words. Anything else in two words is a full name, and refused.
 _ABD = {"عبد", "abd", "abdul", "abdel"}                                    # عبد الله، عبد الرحمن، Abdul Rahman
+_KUNYA = {"ابو", "ابا", "ابي", "ام", "abu", "abou", "um", "umm", "om"}                         # أبو فهد، أم خالد
 _SECOND = {"الله", "الدين", "الهدي", "الاسلام", "الرحمن"}                   # نور الدين، ضيف الله، نور الهدى (normalised)
 
 # where a handle may live: its letters, its length, and the addresses a pasted profile link comes from
@@ -207,6 +208,8 @@ def _compound(first: str, second: str) -> bool:
     """Two normalised words that are one first name: عبد الله، نور الدين، Abdul Rahman."""
     if first in _ABD:
         return len(second) >= 3 and (second.startswith("ال") or second.isascii())
+    if first in _KUNYA:
+        return len(second) >= 2
     return second in _SECOND and len(first) >= 2
 
 
