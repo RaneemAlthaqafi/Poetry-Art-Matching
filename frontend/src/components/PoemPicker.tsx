@@ -152,16 +152,16 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
         )}
       </form>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {(['all', 'titles', 'verses'] as const).map((w) => (
-          <button
-            key={w}
-            onClick={() => setWhere(w)}
-            className={`chip ${where === w ? 'border-gold/60 text-gold' : ''}`}
-          >
-            {{ all: 'الكل', titles: 'العناوين', verses: 'الأبيات' }[w]}
-          </button>
-        ))}
-        <span className="mx-1 h-4 w-px bg-line" />
+        {q &&
+          (['all', 'titles', 'verses'] as const).map((w) => (
+            <button
+              key={w}
+              onClick={() => setWhere(w)}
+              className={`chip ${where === w ? 'border-gold/60 text-gold' : ''}`}
+            >
+              {{ all: 'الكل', titles: 'العناوين', verses: 'الأبيات' }[w]}
+            </button>
+          ))}
         <select
           value={era ?? ''}
           onChange={(e) => setEra(e.target.value ? Number(e.target.value) : undefined)}

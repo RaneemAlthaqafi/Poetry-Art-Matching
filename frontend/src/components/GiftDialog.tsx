@@ -166,7 +166,7 @@ export function GiftDialog({
       <motion.div
         initial={{ y: 16, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="panel my-6 w-full max-w-xl !bg-ink-2 p-6 max-lg:my-0 max-lg:max-w-none max-lg:rounded-b-none max-lg:px-5 max-lg:pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))]"
+        className="panel my-6 w-full min-w-0 max-w-xl !bg-ink-2 p-6 max-lg:my-0 max-lg:max-w-none max-lg:rounded-b-none max-lg:px-5 max-lg:pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">

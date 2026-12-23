@@ -282,11 +282,11 @@ function Footer() {
       <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
         أشعار
       </a>
-      · اللوحات من{' '}
+      · اللوحات من متاحف مفتوحة و
       <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
         ويكيميديا كومنز
       </a>{' '}
-      (ملكية عامة) · الإلقاء بنموذج tiny-voca-arabic
+      (ملكية عامة) · الإلقاء آلي
     </footer>
   )
 }
