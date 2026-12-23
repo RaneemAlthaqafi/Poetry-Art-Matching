@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np  # noqa: E402
 
+from app.art.curate import SCREENED_OUT  # noqa: E402
 from app.art.famous import fetch_famous  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.llm import image_bytes  # noqa: E402
@@ -197,7 +198,7 @@ def main():
     for p in paintings:
         p["reading"] = readings.get(p["id"]) or metadata_reading(p)
     hidden = [p for p in paintings if p["id"] in more_ids and p["id"] in readings and (
-        p["reading"].get("family_friendly") is not True or depicts_religious_figures(p)
+        p["reading"].get("family_friendly") is not True or depicts_religious_figures(p) or p["id"] in SCREENED_OUT
         or _UNDRESSED.search(p["reading"].get("scene_en") or "") or _UNDRESSED.search(p["reading"].get("scene_ar") or ""))]
     out = {p["id"] for p in unread + hidden}
     if more:

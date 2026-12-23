@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
+from pathlib import Path
 from collections import Counter, defaultdict
 
 from ..matching.engine import depicts_religious_figures
@@ -69,8 +70,15 @@ _COURTS = re.compile(r"mughal|rajasthan|rajput|pahari|deccan|bijapur|golconda|hy
                      r"company school|punjab|malwa|sultanate", re.I)
 
 
+SCREENED_OUT = frozenset(
+    line.strip() for line in (Path(__file__).parent / "screened_out.txt").read_text(encoding="utf-8").splitlines()
+    if line.strip() and not line.startswith("#"))
+
+
 def excluded(p: dict) -> str | None:
     """Why a work is left out, or None when it may be read."""
+    if p.get("id") in SCREENED_OUT:
+        return "seen on a contact sheet and left out"
     title, tags = p.get("title") or "", " ; ".join(p.get("tags") or [])
     kind = f"{p.get('klass', '')} {p.get('medium', '')}"
     if p["src"] in ("met", "cma") and _NOT_PAINTED.search(f"{title} | {kind}") or re.match(r"text\b", title, re.I):
