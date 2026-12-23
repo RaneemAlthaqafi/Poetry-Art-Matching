@@ -107,7 +107,7 @@ export function Immersive({
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 1.1 }}
-            className="pointer-events-none absolute inset-0 grid place-items-center"
+            className="pointer-events-none absolute inset-0 grid place-items-center max-lg:hidden"
           >
             <span className="grid size-20 place-items-center rounded-full bg-black/40 text-paper backdrop-blur-sm">
               <Play size={34} className="translate-x-0.5" />
@@ -150,17 +150,29 @@ export function Immersive({
             </p>
           )}
         </div>
+        {/* phone: the two things to do, named, under the thumb */}
+        <div className="pointer-events-auto mt-5 flex justify-center gap-2 lg:hidden">
+          <button onClick={player.toggle} disabled={player.loading} className="flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-gold px-5 text-ink active:scale-[.97]">
+            {player.loading ? <Loader2 size={18} className="animate-spin" /> : player.playing ? <Pause size={18} /> : <Play size={18} />}
+            {player.loading ? 'لحظة…' : player.playing ? 'أوقف' : player.kind === 'voice' ? 'صوتك' : 'استمع'}
+          </button>
+          {onGift && (
+            <button onClick={onGift} className="flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-white/10 px-5 text-paper backdrop-blur active:bg-white/20">
+              <Gift size={17} /> أهدِها
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="absolute top-[max(1.25rem,env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] flex gap-2 sm:left-5">
         <button onClick={onClose} className="grid size-11 place-items-center rounded-full bg-white/10 text-paper backdrop-blur hover:bg-white/20" aria-label="إغلاق">
           <X size={18} />
         </button>
-        <button onClick={player.toggle} className="grid size-11 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385]" aria-label={player.kind === 'voice' ? 'تشغيل تسجيلك' : 'تشغيل الإلقاء'}>
+        <button onClick={player.toggle} className="grid size-11 place-items-center rounded-full bg-gold text-ink hover:bg-[#e2c385] max-lg:hidden" aria-label={player.kind === 'voice' ? 'تشغيل تسجيلك' : 'تشغيل الإلقاء'}>
           {player.loading ? <Loader2 size={18} className="animate-spin" /> : player.playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
         </button>
         {onGift && (
-          <button onClick={onGift} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm text-paper backdrop-blur hover:bg-white/20" aria-label="أهدِها">
+          <button onClick={onGift} className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-4 text-sm text-paper backdrop-blur hover:bg-white/20 max-lg:hidden" aria-label="أهدِها">
             <Gift size={16} /> أهدِها
           </button>
         )}
@@ -177,12 +189,13 @@ export function Immersive({
             <button
               onClick={() => toggle(k)}
               aria-label={label}
-              className={`flex h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm backdrop-blur transition sm:px-4 ${
+              className={`flex h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 text-sm backdrop-blur transition sm:px-4 lg:gap-1.5 ${
                 ambience.has(k) ? 'bg-gold text-ink' : 'bg-white/10 text-paper hover:bg-white/20'
               }`}
               aria-pressed={ambience.has(k)}
             >
-              <Icon size={16} /> <span className="max-sm:hidden">{label}</span>
+              <Icon size={16} /> <span className="lg:hidden">صوت </span>
+              {label}
             </button>
             {ambience.has(k) && (
               <input
