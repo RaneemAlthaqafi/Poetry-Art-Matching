@@ -22,8 +22,21 @@ services:
       - "8080:80"
     depends_on:
       - api
+    volumes:
+      - logs:/var/log/site                         # the visit log the keeper's page reads
+    restart: unless-stopped
+  # the keeper's page at /stats/: today's visitors and what they did, from the visit log alone.
+  # Closed until STATS_TOKEN is set (in .env beside this file).
+  stats:
+    build: ./stats
+    environment:
+      STATS_TOKEN: "${STATS_TOKEN:-}"
+    volumes:
+      - logs:/logs
+    mem_limit: 256m
     restart: unless-stopped
 volumes:
+  logs:
   cache:
   voices:
   wall:

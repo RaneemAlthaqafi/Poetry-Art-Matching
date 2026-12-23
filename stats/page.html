@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>مُعلَّقة · المتابعة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Amiri&family=IBM+Plex+Sans+Arabic:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#12100d; --ink2:#1b1814; --ink3:#26221c; --line:#3a342b; --paper:#f3ead8; --dim:#b9ae99; --muted:#847a69; --gold:#d6b26e; --good:#7fb88a; --bad:#e0796b; }
+  * { box-sizing:border-box; margin:0; padding:0 }
+  body { background:var(--ink); color:var(--paper); font-family:"IBM Plex Sans Arabic",system-ui,sans-serif; font-size:15px; line-height:1.7; padding:20px 16px 60px }
+  main { max-width:1040px; margin:0 auto }
+  header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:18px }
+  h1 { font-family:Amiri,serif; font-weight:400; font-size:30px; color:var(--gold) }
+  h2 { font-size:14px; font-weight:500; color:var(--dim); margin-bottom:10px }
+  .muted { color:var(--muted); font-size:13px }
+  button { font:inherit; color:var(--dim); background:none; border:1px solid var(--line); border-radius:999px; padding:6px 16px; cursor:pointer }
+  button:hover { color:var(--paper); border-color:var(--gold) }
+  .card { background:var(--ink2); border:1px solid var(--line); border-radius:16px; padding:16px }
+  .tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:14px }
+  .tile b { display:block; font-size:34px; font-weight:400; line-height:1.25; color:var(--paper) }
+  .tile.now b { color:var(--gold) }
+  .tile.now { grid-column:1 / -1 }
+  .tile span { display:block; color:var(--dim); font-size:14px }
+  .grid { display:grid; gap:14px; margin-bottom:14px }
+  @media (min-width:760px) { .tiles { grid-template-columns:repeat(5,1fr) } .tile.now { grid-column:auto } .grid.two { grid-template-columns:1fr 1fr } }
+  .chart { position:relative }
+  .chart svg { display:block; width:100%; height:150px; overflow:visible }
+  .chart rect.bar { fill:var(--gold) } .chart g:hover rect.bar { fill:#e8cc93 }
+  .axis { display:flex; justify-content:space-between; direction:ltr; color:var(--muted); font-size:12px; margin-top:6px }
+  .tip { position:absolute; top:-6px; transform:translate(-50%,-100%); background:var(--ink3); border:1px solid var(--line); border-radius:8px; padding:3px 10px; font-size:13px; white-space:nowrap; pointer-events:none; display:none }
+  ul { list-style:none }
+  .rows li { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid rgba(58,52,43,.6) }
+  .rows li:first-child { border-top:0 }
+  .rows li span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .rows li span:last-child { color:var(--dim); flex-shrink:0 }
+  .visit { border-top:1px solid rgba(58,52,43,.6); padding:12px 0 }
+  .visit:first-of-type { border-top:0; padding-top:0 }
+  .who { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:14px; color:var(--dim) }
+  .who strong { font-weight:500; color:var(--paper) }
+  .live { display:inline-flex; align-items:center; gap:6px; color:var(--good) }
+  .live i { width:8px; height:8px; border-radius:50%; background:var(--good) }
+  .steps { margin-top:6px; display:grid; gap:2px }
+  .steps li { display:flex; gap:10px; font-size:14px }
+  .steps time { color:var(--muted); direction:ltr; flex-shrink:0; width:44px; font-size:13px; padding-top:1px }
+  table { width:100%; border-collapse:collapse; font-size:14px }
+  th { color:var(--muted); font-weight:400; text-align:start; padding:4px 6px } td { padding:6px; border-top:1px solid rgba(58,52,43,.6) }
+  .scroll { overflow-x:auto }
+  .alert { color:var(--bad); font-size:14px; margin-bottom:14px }
+  #gate { max-width:360px; margin:18vh auto 0; text-align:center }
+  #gate input { width:100%; margin:14px 0; padding:12px 14px; border-radius:12px; border:1px solid var(--line); background:var(--ink); color:var(--paper); font:inherit; font-size:16px; text-align:center; direction:ltr }
+  #gate button { color:var(--ink); background:var(--gold); border-color:var(--gold); padding:10px 28px }
+  [hidden] { display:none !important }
+</style>
+</head>
+<body>
+<main>
+  <form id="gate" class="card" hidden>
+    <h1>مُعلَّقة</h1>
+    <p class="muted">صفحة المتابعة خاصة. الصق مفتاح الصفحة.</p>
+    <input id="key" type="password" autocomplete="off" aria-label="مفتاح الصفحة" />
+    <button>دخول</button>
+    <p id="wrong" class="alert" hidden style="margin-top:12px">المفتاح غير صحيح.</p>
+  </form>
+
+  <div id="board" hidden>
+    <header>
+      <h1>مُعلَّقة <span class="muted" style="font-family:inherit">· المتابعة</span></h1>
+      <span><span id="at" class="muted"></span> <button id="out" type="button">خروج</button></span>
+    </header>
+    <p id="alert" class="alert" hidden></p>
+    <section class="tiles" id="tiles"></section>
+    <section class="card grid" style="margin-bottom:14px">
+      <h2>الزوار في آخر 24 ساعة (بتوقيت الرياض)</h2>
+      <div class="chart"><svg id="bars" role="img" aria-label="عدد الزوار في كل ساعة"></svg><div class="tip" id="tip"></div></div>
+      <div class="axis" id="axis"></div>
+    </section>
+    <div class="grid two">
+      <section class="card"><h2>من أين جاؤوا اليوم</h2><ul class="rows" id="sources"></ul><p class="muted" id="devices" style="margin-top:8px"></p></section>
+      <section class="card"><h2>أكثر القصائد اختيارا اليوم</h2><ul class="rows" id="poems"></ul></section>
+    </div>
+    <section class="card" style="margin-bottom:14px"><h2>ما يفعله الزوار (الأحدث أولا)</h2><div id="visits"></div></section>
+    <section class="card"><h2>الأيام الماضية</h2><div class="scroll"><table id="days"></table></div></section>
+    <p class="muted" style="margin-top:14px">الزائر رمز عشوائي يتغير كل يوم، بلا عنوان ولا اسم. نصوص البحث والرسائل الخاصة لا تصل إلى هذه الصفحة.</p>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const ar = (n) => Number(n || 0).toLocaleString('en-US')
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+const fill = (node, kids) => { node.replaceChildren(...kids); return node }
+let key = localStorage.getItem('stats-key') || '', timer
+
+async function load() {
+  const r = await fetch('/stats/data', { headers: { 'X-Stats-Token': key }, cache: 'no-store' }).catch(() => null)
+  if (!r) return                                  // offline for a moment: keep what is shown
+  if (r.status === 429) return
+  if (!r.ok) { clearInterval(timer); $('board').hidden = true; $('gate').hidden = false; $('wrong').hidden = !key; return }
+  draw(await r.json())
+  $('gate').hidden = true; $('board').hidden = false
+}
+
+function draw(d) {
+  $('at').textContent = 'آخر تحديث ' + d.at
+  const t = d.t, y = d.y || {}
+  const tile = (label, n, was, cls) => { const c = el('div', 'card tile ' + (cls || '')); c.append(el('b', '', ar(n)), el('span', '', label)); if (was != null) c.append(el('span', 'muted', 'أمس ' + ar(was))); return c }
+  fill($('tiles'), [tile('على الموقع الآن', d.now, null, 'now'), tile('زوار اليوم', t.visitors, y.visitors), tile('حصلوا على لوحة', t.picked, y.picked), tile('استمعوا للإلقاء', t.listened, y.listened), tile('إهداءات عامة', t.published, y.published)])
+  const bad = []
+  if (t.errors) bad.push('⚠ ' + ar(t.errors) + ' طلب فشل من الخادم اليوم')
+  if (t.limited) bad.push('⚠ ' + ar(t.limited) + ' طلب رُفض لكثرة الطلبات اليوم')
+  $('alert').textContent = bad.join(' · '); $('alert').hidden = !bad.length
+
+  // one series, one hue: bars stand on the baseline, rounded at the top, a gap between neighbours
+  const W = 960, H = 150, n = d.hours.length, slot = W / n, bw = Math.min(26, slot - 6), max = Math.max(1, ...d.hours.map(h => h.n))
+  const svg = $('bars'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none')
+  const ns = 'http://www.w3.org/2000/svg', mk = (tag, a) => { const e = document.createElementNS(ns, tag); for (const k in a) e.setAttribute(k, a[k]); return e }
+  const kids = [mk('line', { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, stroke: '#3a342b' })]
+  d.hours.forEach((h, i) => {
+    const bh = h.n ? Math.max(4, (h.n / max) * (H - 14)) : 0, x = i * slot + (slot - bw) / 2
+    const g = mk('g', {}); g.append(mk('rect', { x: i * slot, y: 0, width: slot, height: H, fill: 'transparent' }))
+    if (bh) g.append(mk('path', { class: 'bar', d: `M${x},${H} V${H - bh + 4} q0,-4 4,-4 H${x + bw - 4} q4,0 4,4 V${H} Z`, fill: '#d6b26e' }))
+    g.addEventListener('pointerenter', () => { const tip = $('tip'); tip.textContent = `${h.t} · ${ar(h.n)} زائر`; tip.style.left = ((i + 0.5) / n * 100) + '%'; tip.style.display = 'block' })
+    g.addEventListener('pointerleave', () => { $('tip').style.display = 'none' })
+    kids.push(g)
+  })
+  svg.replaceChildren(...kids)
+  fill($('axis'), [0, 6, 12, 18, 23].map(i => el('span', '', d.hours[i].t)))
+
+  const rows = (list, empty) => list.length ? list.map(([a, b]) => { const li = el('li'); li.append(el('span', '', a), el('span', '', ar(b))); return li }) : [el('li', 'muted', empty)]
+  fill($('sources'), rows(d.sources, 'لا زوار بعد اليوم'))
+  $('devices').textContent = (d.phones + d.computers) ? `جوال ${ar(d.phones)} · كمبيوتر ${ar(d.computers)}` : ''
+  fill($('poems'), rows(d.poems.map(p => [p.title, p.n]), 'لم تُختر قصيدة بعد اليوم'))
+
+  fill($('visits'), d.visits.length ? d.visits.map(v => {
+    const box = el('div', 'visit'), who = el('div', 'who')
+    who.append(el('strong', '', 'زائر ' + v.id.slice(0, 4)), el('span', '', v.device), el('span', '', 'من ' + v.from), el('span', '', (v.day === d.today ? '' : 'أمس ') + v.start + (v.minutes ? ` · ${ar(v.minutes)} د` : '')))
+    if (v.active) { const live = el('span', 'live'); live.append(el('i'), document.createTextNode('الآن')); who.append(live) }
+    const ul = el('ul', 'steps')
+    v.steps.forEach(s => { const li = el('li'); li.append(el('time', '', s.t), el('span', '', s.label + (s.n > 1 ? ` ×${ar(s.n)}` : ''))); ul.append(li) })
+    box.append(who, ul); return box
+  }) : [el('p', 'muted', 'لا زيارات مسجلة بعد.')])
+
+  const head = el('tr'); ['اليوم', 'زوار', 'حصلوا على لوحة', 'استمعوا', 'إهداءات عامة', 'أخطاء'].forEach(x => head.append(el('th', '', x)))
+  fill($('days'), [head, ...d.days.slice().reverse().map(x => { const tr = el('tr'); [x.day, ar(x.visitors), ar(x.picked), ar(x.listened), ar(x.published), ar(x.errors)].forEach(c => tr.append(el('td', '', c))); return tr })])
+}
+
+function start() { clearInterval(timer); load(); timer = setInterval(() => { if (!document.hidden) load() }, 15000) }
+$('gate').addEventListener('submit', (e) => { e.preventDefault(); key = $('key').value.trim(); localStorage.setItem('stats-key', key); start() })
+$('out').addEventListener('click', () => { localStorage.removeItem('stats-key'); key = ''; $('key').value = ''; clearInterval(timer); $('board').hidden = true; $('wrong').hidden = true; $('gate').hidden = false })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && key) load() })
+if (key) start(); else $('gate').hidden = false
+</script>
+</body>
+</html>

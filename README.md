@@ -29,7 +29,7 @@ cd ../frontend && npm install && npm run dev           # http://localhost:5173
 
 ## Deploy
 
-One server with Docker; the live site runs on 4 vCPU and 8 GB of RAM. Caddy handles HTTPS, nginx the per-visitor rate limits.
+One server with Docker; the live site runs on 4 vCPU and 8 GB of RAM. Caddy handles HTTPS, nginx the per-visitor rate limits. Set `STATS_TOKEN` in `.env` beside the compose files to open a private visitors page at `/stats/` (no cookies or trackers; it reads the nginx log).
 
 ```bash
 curl -fsSL https://get.docker.com | sh

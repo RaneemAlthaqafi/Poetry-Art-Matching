@@ -8,5 +8,6 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+RUN mkdir -p /var/log/site   # the visit log (a volume in docker-compose.yml)
 COPY --from=build /web/dist /usr/share/nginx/html
 EXPOSE 80
