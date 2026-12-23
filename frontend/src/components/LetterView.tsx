@@ -7,8 +7,8 @@ import { oldStyleDate, readLetter, type Letter } from '../gift/letter'
 import { arabicDay, fetchVoice } from '../gift/voice'
 import { useRecitation } from '../useRecitation'
 
-const INK = '#3a2716'
-const PARCHMENT: React.CSSProperties = {
+export const INK = '#3a2716'
+export const PARCHMENT: React.CSSProperties = {
   color: INK,
   backgroundColor: '#efe1bf',
   backgroundImage: [
@@ -105,58 +105,7 @@ export function LetterView() {
             style={{ transformPerspective: 1200, transformOrigin: '50% 0%' }}
             className="mx-auto max-w-2xl px-4 py-10 sm:py-16"
           >
-            <article
-              className="relative rounded-[3px] px-7 py-10 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.8),0_0_0_1px_rgb(120_80_30/0.25)] sm:px-14 sm:py-14"
-              style={PARCHMENT}
-            >
-              {/* the old folds of a letter that travelled in an envelope */}
-              <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-[rgb(90_60_20/0.13)] shadow-[0_1px_0_rgb(255_250_235/0.5)]" />
-              <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-[rgb(90_60_20/0.13)] shadow-[0_1px_0_rgb(255_250_235/0.5)]" />
-
-              {letter.date && <p className="text-left font-poem text-sm opacity-70">{oldStyleDate(letter.date)}</p>}
-              <h1 className="mt-6 font-poem text-4xl">{letter.to ? `إلى ${letter.to}،` : 'إليك،'}</h1>
-              {letter.message && <p className="mt-5 font-poem text-xl leading-10 whitespace-pre-line">{letter.message}</p>}
-
-              {painting && (
-                <figure className="relative z-10 mx-auto mt-9 w-fit max-w-full">
-                  <div className="border-[6px] border-[#4a3520] bg-[#2a1d10] p-1 shadow-[0_12px_30px_-10px_rgb(40_20_0/0.6)]">
-                    <img {...paintingImg(painting, SIZES.letter)} alt={painting.title} className="max-h-[62vh] w-auto max-w-full" />
-                  </div>
-                  <figcaption className="mt-2 text-center font-poem text-sm opacity-75">
-                    {painting.title_ar || painting.title} · {painting.artist_ar || painting.artist}
-                    {painting.date ? ` · ${painting.date}` : ''}
-                  </figcaption>
-                </figure>
-              )}
-
-              {letter.verses.length > 0 && (
-              <>
-              <div className="mt-10 text-center">
-                <h2 className="font-poem text-2xl">{letter.title}</h2>
-                {letter.poet && <p className="mt-1 font-poem opacity-70">{letter.poet}</p>}
-                <div className="mx-auto mt-3 h-px w-24 bg-[rgb(90_60_20/0.4)]" />
-              </div>
-
-              <div className="mt-6 space-y-1">
-                {letter.verses.map((v, vi) =>
-                  v.length === 2 ? (
-                    <div key={vi} className="grid grid-cols-2 gap-x-8 text-center max-sm:grid-cols-1">
-                      {v.map((h, pi) => (
-                        <p key={pi} className="font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: lit(vi, pi) ? '#8a2a12' : INK }}>
-                          {h}
-                        </p>
-                      ))}
-                    </div>
-                  ) : (
-                    <p key={vi} className="text-center font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: lit(vi, -1) ? '#8a2a12' : INK }}>
-                      {v.join(' ')}
-                    </p>
-                  ),
-                )}
-              </div>
-              </>
-              )}
-
+            <LetterPaper letter={letter} painting={painting} lit={lit}>
               {letter.voice && letter.verses.length > 0 && (
                 <p className="mt-8 text-center font-poem text-lg opacity-75">
                   {letter.from ? `أُلقيت هذه الأبيات بصوت ${letter.from}` : 'أُلقيت هذه الأبيات بصوت مرسلها'}، وتجد التسجيل مرفقاً مع هذه الرسالة.
@@ -167,9 +116,7 @@ export function LetterView() {
                   {letter.from ? `أُلقيت هذه الأبيات بصوت ${letter.from}` : 'أُلقيت هذه الأبيات بصوت مرسلها'}، فاستمع إليها أسفل الرسالة.
                 </p>
               )}
-              <p className="mt-12 text-left font-poem text-2xl">{letter.from ? `المخلص، ${letter.from}` : 'مع خالص المودة'}</p>
-              <WaxSeal letter={letter.seal} className="absolute -bottom-7 left-1/2 size-16 -translate-x-1/2" />
-            </article>
+            </LetterPaper>
 
             <div className="mt-14 flex flex-wrap items-center justify-center gap-2">
               {letter.vo && voice.state !== 'gone' && (
@@ -225,6 +172,80 @@ export function LetterView() {
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** The opened letter: parchment, the painting framed, the verses, the signature and the seal.
+ *  Shared by the private letter and by a public dedication's page. */
+export function LetterPaper({
+  letter,
+  painting,
+  lit,
+  children,
+}: {
+  letter: Pick<Letter, 'to' | 'from' | 'message' | 'title' | 'poet' | 'verses' | 'date' | 'seal'>
+  painting: Painting | null
+  /** is this verse (and hemistich, -1 for a whole line) being heard now */
+  lit: (verse: number, part: number) => boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <article
+      className="relative rounded-[3px] px-7 py-10 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.8),0_0_0_1px_rgb(120_80_30/0.25)] sm:px-14 sm:py-14"
+      style={PARCHMENT}
+    >
+      {/* the old folds of a letter that travelled in an envelope */}
+      <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-[rgb(90_60_20/0.13)] shadow-[0_1px_0_rgb(255_250_235/0.5)]" />
+      <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-[rgb(90_60_20/0.13)] shadow-[0_1px_0_rgb(255_250_235/0.5)]" />
+
+      {letter.date && <p className="text-left font-poem text-sm opacity-70">{oldStyleDate(letter.date)}</p>}
+      <h1 className="mt-6 font-poem text-4xl">{letter.to ? `إلى ${letter.to}،` : 'إليك،'}</h1>
+      {letter.message && <p className="mt-5 font-poem text-xl leading-10 whitespace-pre-line">{letter.message}</p>}
+
+      {painting && (
+        <figure className="relative z-10 mx-auto mt-9 w-fit max-w-full">
+          <div className="border-[6px] border-[#4a3520] bg-[#2a1d10] p-1 shadow-[0_12px_30px_-10px_rgb(40_20_0/0.6)]">
+            <img {...paintingImg(painting, SIZES.letter)} alt={painting.title} className="max-h-[62vh] w-auto max-w-full" />
+          </div>
+          <figcaption className="mt-2 text-center font-poem text-sm opacity-75">
+            {painting.title_ar || painting.title} · {painting.artist_ar || painting.artist}
+            {painting.date ? ` · ${painting.date}` : ''}
+          </figcaption>
+        </figure>
+      )}
+
+      {letter.verses.length > 0 && (
+      <>
+      <div className="mt-10 text-center">
+        <h2 className="font-poem text-2xl">{letter.title}</h2>
+        {letter.poet && <p className="mt-1 font-poem opacity-70">{letter.poet}</p>}
+        <div className="mx-auto mt-3 h-px w-24 bg-[rgb(90_60_20/0.4)]" />
+      </div>
+
+      <div className="mt-6 space-y-1">
+        {letter.verses.map((v, vi) =>
+          v.length === 2 ? (
+            <div key={vi} className="grid grid-cols-2 gap-x-8 text-center max-sm:grid-cols-1">
+              {v.map((h, pi) => (
+                <p key={pi} className="font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: lit(vi, pi) ? '#8a2a12' : INK }}>
+                  {h}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p key={vi} className="text-center font-poem text-xl leading-[2.4] transition-colors duration-300" style={{ color: lit(vi, -1) ? '#8a2a12' : INK }}>
+              {v.join(' ')}
+            </p>
+          ),
+        )}
+      </div>
+      </>
+      )}
+
+      {children}
+      <p className="mt-12 text-left font-poem text-2xl">{letter.from ? `المخلص، ${letter.from}` : 'مع خالص المودة'}</p>
+      <WaxSeal letter={letter.seal} className="absolute -bottom-7 left-1/2 size-16 -translate-x-1/2" />
+    </article>
   )
 }
 

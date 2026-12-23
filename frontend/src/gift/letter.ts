@@ -49,7 +49,8 @@ export async function letterLink(letter: Letter): Promise<string> {
   const raw = new TextEncoder().encode(JSON.stringify(letter))
   // "z" = deflated, "u" = plain (older browsers without CompressionStream)
   const body = canCompress ? 'z' + toBase64Url(await pipe(raw, new CompressionStream('deflate-raw'))) : 'u' + toBase64Url(raw)
-  return `${location.origin}${location.pathname}${PREFIX}${body}`
+  // a letter written from the dedications page still opens at the site's root
+  return `${location.origin}${location.pathname.startsWith('/ihdaat') ? '/' : location.pathname}${PREFIX}${body}`
 }
 
 export function isLetterHash(hash = location.hash) {

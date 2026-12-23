@@ -94,9 +94,31 @@ export interface Status {
   embed_model: string
   index: { paintings: number; vlm_readings: number } | null
   voices?: VoiceSettings
+  /** false: the public dedications are closed on this site */
+  wall?: boolean
 }
 
 export interface VoiceSettings { enabled: boolean; ttl_days: number; max_mb: number }
+
+/** A dedication its sender chose to publish (the list carries the first two verses only). */
+export interface Dedication {
+  id: string
+  cursor: number
+  created: number // unix seconds
+  to: string
+  from: string
+  message: string
+  kind: 'poem' | 'own'
+  title: string
+  poet: string
+  verses: Verse[]
+  verse_count: number
+  poem: number | null
+  painting: string | null
+  seal: string
+  recite: boolean
+  voice: { type: string; marks: number[]; expires: number } | null
+}
 
 export class ApiError extends Error {
   code: string
@@ -106,7 +128,7 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
@@ -126,7 +148,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     } catch { /* not JSON */ }
     throw new ApiError(code, message)
   }
-  return r.json() as Promise<T>
+  return (r.status === 204 ? undefined : r.json()) as Promise<T>
 }
 
 export const api = {
