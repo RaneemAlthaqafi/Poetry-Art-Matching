@@ -167,3 +167,14 @@ def test_mood_contradiction_steps_back_a_feast_for_an_elegy():
     assert contradiction(ghazal, paintings)[2] > 0.5
     assert agreement(elegy, paintings)[1] > agreement(elegy, paintings)[0]
     assert not contradiction(None, paintings).any()
+
+
+def test_horse_gate_follows_the_opening_not_one_battle_verse():
+    # «أراك عصي الدمع» (library poem 17832): a love poem that boasts of spears in its second half
+    from app.matching.engine import horses_welcome
+    love = "\n".join(["أراك عصي الدمع شيمتك الصبر ... أما للهوى نهي عليك ولا أمر"] * 9)
+    battle = "\nوإني لجرار لكل كتيبة ... معودة أن لا يخل بها النصر"
+    assert not horses_welcome(love + battle, {"themes": ["غزل", "فخر", "حنين"]})
+    assert horses_welcome(love + battle, {"themes": ["الفروسية", "فخر"]})
+    assert horses_welcome(battle.strip() + "\n" + love, None)
+    assert not horses_welcome(love, {"themes": ["الحرب"]})

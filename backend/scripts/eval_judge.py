@@ -47,6 +47,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("eval_judge")
 
+# Full library poems with a known live failure: their top picks are listed in every report.
+#   17832 «أراك عصي الدمع» (أبو فراس): a love poem that got equestrian kings (horse gate, engine.py)
+REGRESSIONS = [17832]
+
 PER_GENRE = 7
 VERSES = 6
 
@@ -429,6 +433,22 @@ def main():
         row["div_random"] = diversity([paintings[picks[name][p["id"]]]["id"] for p in rand])
         report[name] = row
         log.info("%s: %s", name, json.dumps(row, ensure_ascii=False))
+    from app.poetry.library import get_library
+    for pid in REGRESSIONS:
+        poem = get_library().poem(pid)
+        text = "\n".join(" ... ".join(v) for v in poem["verses"])
+        reading = reading_for(text, not args.no_fetch)
+        for name in args.methods:
+            ov = METHODS[name] if name == "live" else {**BASELINE, **METHODS[name]}
+            saved = apply(m, ov)
+            try:
+                top = m.retrieve(text, reading if ov.get("use_reading", True) else None, 3)
+            finally:
+                for k, v in saved.items():
+                    setattr(m.index if k == "hub" else m.s, k, v)
+            report[name].setdefault("regressions", {})[pid] = [
+                paintings[i]["title"] + (" [horse]" if m.index.horses[i] else "") for i, _ in top]
+            log.info("regression %s %s: %s", pid, name, report[name]["regressions"][pid])
     (out_dir / f"{args.name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=1))
 
