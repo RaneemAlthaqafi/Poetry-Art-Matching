@@ -358,6 +358,8 @@ def main():
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--name", default="judge")
+    ap.add_argument("--versus", help="an earlier run's name: wins/ties/losses of each method against the same "
+                    "method there, poem by poem (e.g. the index before and after it grew; INDEX_NAME picks the index)")
     args = ap.parse_args()
     s = get_settings()
     out_dir = s.cache_dir / "eval"
@@ -433,6 +435,23 @@ def main():
         row["div_random"] = diversity([paintings[picks[name][p["id"]]]["id"] for p in rand])
         report[name] = row
         log.info("%s: %s", name, json.dumps(row, ensure_ascii=False))
+    # every pick with its score, so two runs (two indexes) can be compared poem by poem
+    per_poem = {name: {str(p["id"]): {"painting": paintings[picks[name][p["id"]]]["id"],
+                                      "overall": overall(p["id"], picks[name][p["id"]]) if p["genre"] != "random" else None}
+                       for p in judged + rand} for name in args.methods}
+    (out_dir / f"{args.name}_picks.json").write_text(json.dumps(per_poem, ensure_ascii=False), "utf-8")
+    if args.versus:
+        then = json.loads((out_dir / f"{args.versus}_picks.json").read_text("utf-8"))
+        for name in args.methods:
+            pairs = [(per_poem[name][str(p["id"])], then.get(name, {}).get(str(p["id"]))) for p in judged]
+            d = [a["overall"] - b["overall"] for a, b in pairs if b and a["overall"] is not None and b["overall"] is not None]
+            report[name]["vs_" + args.versus] = {
+                "win": sum(x > 0 for x in d), "tie": sum(x == 0 for x in d), "loss": sum(x < 0 for x in d),
+                "changed": sum(bool(b) and a["painting"] != b["painting"] for a, b in pairs),
+                "by_genre": {g: round(float(np.mean([a["overall"] - b["overall"] for (a, b), p in zip(pairs, judged)
+                                                     if p["genre"] == g and b and a["overall"] is not None
+                                                     and b["overall"] is not None] or [np.nan])), 2) for g in GENRES}}
+            log.info("%s vs %s: %s", name, args.versus, report[name]["vs_" + args.versus])
     from app.poetry.library import get_library
     for pid in REGRESSIONS:
         poem = get_library().poem(pid)

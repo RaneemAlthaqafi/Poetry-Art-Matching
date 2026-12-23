@@ -9,6 +9,7 @@ similarity to the k poems nearest to it, measured once over a sample of the libr
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import random
@@ -39,8 +40,17 @@ def sample_texts(n: int, seed: int) -> list[str]:
 
 
 def embed(texts: list[str]) -> np.ndarray:
+    """The sample's query vectors, kept on disk: they do not depend on the paintings, so refitting
+    after the index grows costs seconds, not the twenty minutes of embedding a thousand poems."""
     qs = [embedder._query_text(embedder._head(t), embedder.TASK_RAW_POEM) for t in texts]
-    return np.asarray(embedder.model().encode(qs, batch_size=8, normalize_embeddings=True), dtype=np.float32)
+    key = hashlib.sha1(("\n".join(qs) + get_settings().embed_model).encode()).hexdigest()[:16]
+    path = get_settings().cache_dir / "eval" / f"hub_queries_{key}.npy"
+    if path.exists():
+        return np.load(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Q = np.asarray(embedder.model().encode(qs, batch_size=8, normalize_embeddings=True), dtype=np.float32)
+    np.save(path, Q)
+    return Q
 
 
 def report(S: np.ndarray, fame: np.ndarray, hub: np.ndarray, hidden: np.ndarray, lam: float) -> dict:
@@ -81,6 +91,7 @@ def main():
     rows = [report(test, idx.fame_bonus, hub, idx.hidden, lam) for lam in (0, 0.25, 0.5, 0.75, 1.0)]
     for r in rows:
         log.info("%s", r)
+    (s.cache_dir / "eval").mkdir(parents=True, exist_ok=True)
     (s.cache_dir / "eval" / "hubness.json").write_text(json.dumps(rows, indent=1), "utf-8")
     names = [idx.paintings[i]["title"] for i in np.argsort(-hub)[:10]]
     log.info("strongest hubs: %s", names)
