@@ -110,6 +110,9 @@
   .gift-preview { position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 1.25rem); width: 20.25rem; }
 
   .key { @apply inline-grid h-5 min-w-5 place-items-center rounded border border-line px-1 font-sans text-[10px] leading-none text-paper-dim; }
+  /* a key written on the control it presses: dark on the gold button, and pressable where it is a button itself */
+  .btn-gold .key { border-color: rgb(0 0 0 / .28); color: rgb(0 0 0 / .62); }
+  button.key { @apply h-6 min-w-6 cursor-pointer transition hover:border-gold/60 hover:text-gold; }
 }
 @keyframes hang-in {
   0%   { transform: translateY(-14px) rotate(1.3deg); opacity: 0; }

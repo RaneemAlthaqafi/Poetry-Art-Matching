@@ -33,9 +33,9 @@ export function GiftPreview({
 }) {
   const img = painting ? `/api/paintings/${encodeURIComponent(painting.id)}/w480.webp` : null
   const shown = verses.slice(0, 2)
-  const caption = kind === 'video' ? 'لقطة من المقطع: اللوحة والأبيات تتوالى' : pub ? 'هكذا يظهر إهداؤك في صفحة الإهداءات' : 'هكذا تُفتح رسالتك عند من تهديه'
+  const caption = kind === 'video' ? 'لقطة من المقطع: اللوحة والأبيات تتوالى' : pub ? 'هكذا يظهر إهداؤك في صفحة الإهداءات' : 'هكذا تُفتح هديتك عند من تهديه'
   return (
-    <aside className="gift-preview" aria-label="معاينة الإهداء">
+    <aside className="gift-preview" aria-label="معاينة الهدية">
       <p className="mb-2.5 text-center text-xs text-paper-dim">{caption}</p>
       {kind === 'video' ? (
         <div className="relative mx-auto aspect-[4/5] w-full overflow-hidden rounded-xl bg-black shadow-[0_30px_80px_-20px_rgb(0_0_0/0.8)]">

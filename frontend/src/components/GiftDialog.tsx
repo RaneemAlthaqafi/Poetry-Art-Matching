@@ -35,6 +35,7 @@ export function GiftDialog({
   initialRecipient = NOBODY,
   initialText = '',
   onPublished,
+  onRecord,
   onClose,
 }: {
   poem: Poem | null
@@ -50,9 +51,13 @@ export function GiftDialog({
   initialRecipient?: Recipient
   initialText?: string
   onPublished?: (p: Published) => void
+  /** phone: leave the gift and open the recorder, for a sender who wants their own voice in it */
+  onRecord?: () => void
   onClose: () => void
 }) {
   const own = !given
+  // the phone has its own arrangement of the same gift: one question at a time, the rest folded
+  const [phone] = useState(() => matchMedia('(max-width: 1023px)').matches)
   // to whom: free words in a private letter; in public a first name alone or a handle (the same
   // name serves both, so moving between private and public keeps what was typed)
   const [recipient, setRecipient] = useState<Recipient>(initialRecipient)
@@ -125,10 +130,14 @@ export function GiftDialog({
   const [sealInput, setSealInput] = useState('')
   const seal = sealLetter(sealInput, sealLetter(from))
   const summary = [
-    own ? (art ? 'مع لوحة' : 'على الرَّق') : { both: 'القصيدة واللوحة', poem: 'القصيدة وحدها', painting: 'اللوحة وحدها' }[content],
-    withPoem && !focused ? { voice: 'بصوتك', tts: 'الإلقاء الآلي', none: 'بلا إلقاء' }[useVoice ? 'voice' : sound === 'voice' ? 'tts' : sound] : null,
-    focused ? null : fx.size ? [...fx].map((k) => (k === 'rain' ? 'مطر' : 'نار')).join(' و') : 'بلا أجواء',
-    kind === 'letter' ? `الختم «${seal}»` : null,
+    own ? (art ? 'مع لوحة' : 'على ورقة قديمة') : { both: 'القصيدة واللوحة', poem: 'القصيدة وحدها', painting: 'اللوحة وحدها' }[content],
+    withPoem && !focused ? { voice: 'بصوتك', tts: 'إلقاء آلي', none: 'بلا صوت' }[useVoice ? 'voice' : sound === 'voice' ? 'tts' : sound] : null,
+    focused
+      ? null
+      : fx.size
+        ? 'صوت ' + [...fx].map((k) => (k === 'rain' ? 'مطر' : 'نار')).join(' و')
+        : 'بلا صوت في الخلفية',
+    kind === 'letter' ? `ختم شمع بحرف «${seal}»` : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -157,7 +166,278 @@ export function GiftDialog({
   }
 
   const input = 'w-full rounded-xl border border-line bg-ink/60 px-3 py-2 text-sm text-paper outline-none placeholder:text-muted focus:border-gold/60'
+  const field = 'mt-1.5 block h-12 w-full rounded-xl border border-line bg-ink/60 px-3.5 text-paper outline-none placeholder:text-muted focus:border-gold/60'
   const heading = own ? 'اكتب إهداءك' : withPoem ? 'أهدِ القصيدة' : 'أهدِ اللوحة'
+
+  const ownBlock = own && (
+      <div className="mt-4">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, 2000))}
+          rows={4}
+          autoFocus={!matchMedia('(pointer: coarse)').matches}
+          placeholder="اكتب ما تهديه، كل بيت أو جملة في سطر…"
+          aria-label="نص الإهداء"
+          className={`${phone ? field : input} scrollbar-thin resize-none font-poem !text-lg leading-9 placeholder:font-sans placeholder:text-sm ${phone ? '!h-auto py-2' : ''}`}
+        />
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {recorder.state === 'recording' ? (
+            <button onClick={recorder.stop} className="btn-ghost min-h-11 !border-rose/60 text-rose">
+              <Square size={13} /> أوقف التسجيل · {Math.floor(recorder.elapsed).toLocaleString('ar-EG')} ث
+            </button>
+          ) : recorder.take ? (
+            <>
+              <button onClick={recorder.play} className="btn-ghost min-h-11">
+                {recorder.state === 'playing' ? <Pause size={14} /> : <Play size={14} className="text-gold" />} {recorder.state === 'playing' ? 'إيقاف' : 'استمع لتسجيلك'}
+              </button>
+              <button onClick={recorder.reset} className="btn-ghost min-h-11">
+                <RotateCcw size={14} /> أعد التسجيل
+              </button>
+            </>
+          ) : (
+            <button onClick={recorder.start} disabled={!ownVerses.length} className="btn-ghost min-h-11">
+              <Mic size={14} className="text-gold" /> سجّلها بصوتك
+            </button>
+          )}
+          {phone && recorder.state === 'idle' && !recorder.take && <span className="text-xs text-muted">يطلب المتصفح إذن الميكروفون.</span>}
+          {recorder.error && <span className="text-xs text-rose">{phone ? 'لم نصل إلى الميكروفون. اسمح به من إعدادات المتصفح ثم حاول.' : recorder.error}</span>}
+        </div>
+      </div>
+  )
+
+  const rows = (
+    <>
+      {own ? (
+        <Row label="اللوحة" stack={phone}>
+          <button onClick={hang} disabled={hanging === 'busy' || ownVerses.join('').length < 6} aria-pressed={!!ownArt} className={`chip transition ${ownArt ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+            {hanging === 'busy' ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />} {ownArt ? `${ownArt.title_ar || ownArt.title} ✕` : 'علِّق لكلماتك لوحة'}
+          </button>
+          {hanging === 'withheld' && <span className="text-muted">لا تُعلَّق لوحة بجانب ذكر النبي صلى الله عليه وسلم.</span>}
+          {hanging === 'error' && <span className="text-rose">تعذّر اختيار لوحة الآن.</span>}
+        </Row>
+      ) : (
+        painting && (
+          <Row label="ماذا تهدي؟" stack={phone}>
+            {(
+              [
+                ['both', 'القصيدة واللوحة'],
+                ['poem', 'القصيدة وحدها'],
+                ['painting', 'اللوحة وحدها'],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} onClick={() => setContent(k)} aria-pressed={content === k} className={`chip transition ${content === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+                {label}
+              </button>
+            ))}
+          </Row>
+        )
+      )}
+      {withPoem && !focused && (
+        <Row label="الصوت" stack={phone}>
+          {!take && !own && onRecord && (
+            <button onClick={onRecord} className="chip transition">
+              <Mic size={12} className="text-rose" /> سجّلها بصوتك
+            </button>
+          )}
+          {(
+            [
+              ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
+              ['tts', 'إلقاء آلي', Volume2],
+              ['none', 'بلا صوت', VolumeX],
+            ] as const
+          ).map(([k, label, Icon]) => (
+            <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+              <Icon size={12} /> {label}
+            </button>
+          ))}
+        </Row>
+      )}
+      {!focused && (
+        <Row label="صوت في الخلفية" stack={phone}>
+          {(
+            [
+              ['rain', 'مطر خفيف', CloudRain],
+              ['fire', 'نار موقد', Flame],
+            ] as const
+          ).map(([k, label, Icon]) => (
+            <button key={k} onClick={() => toggleFx(k)} aria-pressed={fx.has(k)} className={`chip transition ${fx.has(k) ? '!border-gold text-gold' : 'hover:text-paper'}`}>
+              <Icon size={12} /> {label}
+            </button>
+          ))}
+        </Row>
+      )}
+      {kind === 'letter' && (
+        <Row label="ختم الشمع" stack={phone}>
+          <WaxSeal letter={seal} className="size-9 shrink-0" />
+          <input
+            value={sealInput}
+            onChange={(e) => setSealInput([...e.target.value.trim()].slice(-1).join(''))}
+            placeholder={seal}
+            maxLength={2}
+            aria-label="الحرف على ختم الرسالة"
+            className="block h-10 w-14 rounded-xl border border-line bg-ink/60 px-2 text-center font-poem text-lg text-paper outline-none placeholder:text-muted focus:border-gold/60"
+          />
+          <span className="min-w-0 flex-1 text-muted">حرف واحد يُطبع على الشمع الأحمر الذي يُغلق الرسالة.</span>
+        </Row>
+      )}
+    </>
+  )
+
+  const panel =
+    kind === 'letter' ? (
+      <LetterPanel
+        poem={poem}
+        own={own}
+        painting={art}
+        ids={ids}
+        verses={verses}
+        to={to}
+        recipient={recipient}
+        from={from}
+        message={message}
+        fx={[...fx]}
+        seal={seal}
+        take={withPoem && useVoice ? take : null}
+        recite={withPoem && sound === 'tts'}
+        silent={sound === 'none'}
+        voices={voices}
+        wall={wall}
+        pub={pub}
+        phone={phone}
+        onPublished={(p) => {
+          if (own) sessionStorage.removeItem(DRAFT)
+          onPublished?.(p)
+        }}
+      />
+    ) : (
+      <VideoPanel
+        key={content + sound}
+        poem={poem}
+        painting={art}
+        verses={verses}
+        to={to}
+        from={from}
+        message={message}
+        fx={[...fx]}
+        take={withPoem && useVoice ? take : null}
+        silent={sound === 'none'}
+        speed={speed}
+      />
+    )
+
+  // how it arrives: one choice of three, the same words on both screens
+  const how = kind === 'video' ? 'video' : pub ? 'public' : 'private'
+  const choose = (h: 'private' | 'public' | 'video') => {
+    setKind(h === 'video' ? 'video' : 'letter')
+    setPub(h === 'public')
+  }
+  const ways = [
+    ['private', 'رسالة خاصّة', 'رابط لمن تهديه وحده', Lock],
+    ...(wall ? [['public', 'إهداء عامّ', 'يُعلَّق في صفحة الإهداءات ويقرؤه الجميع', Megaphone] as const] : []),
+    ...(focused ? [] : [['video', 'مقطع فيديو', 'تحفظه في جهازك وتنشره حيث تشاء', Film] as const]),
+  ] as const
+  const subtitle = (
+    <>
+      {own ? 'كلماتك أنت، على ورقة قديمة مختومة.' : withPoem && `«${poem.title}»`}
+      {!own && withPoem && art && ' مع '}
+      {!own && art && `لوحة ${art.title_ar || art.title}`}
+    </>
+  )
+
+  if (phone) {
+    const done = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && e.currentTarget.blur()
+    const extras = [from.trim() && `من ${from.trim()}`, message.trim() && 'مع كلمة منك'].filter(Boolean).join(' · ')
+    const fromField = (
+      <label className="mt-4 block text-sm text-paper-dim">
+        اسمك <span className="text-muted">(اختياري)</span>
+        <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 40))} onKeyDown={done} enterKeyHint="done" placeholder="يظهر في آخر الهدية" autoComplete="off" className={field} />
+      </label>
+    )
+    return (
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="fixed inset-0 z-50 bg-black/60" role="dialog" aria-modal="true" aria-label={heading}>
+        <motion.div
+          initial={{ y: 48 }}
+          animate={{ y: 0 }}
+          transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
+          className="absolute inset-0 overflow-y-auto overscroll-contain bg-ink-2"
+        >
+          <div className="pt-safe sticky top-0 z-10 bg-ink-2/95 backdrop-blur">
+            <div className="px-safe flex h-14 items-center justify-between gap-3">
+              <h2 className="font-poem text-[1.7rem] leading-none text-paper">{heading}</h2>
+              <button onClick={onClose} className="-me-2 grid size-11 shrink-0 place-items-center rounded-full text-muted active:bg-ink-3" aria-label="إغلاق">
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+          <div className="px-safe pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))]">
+            <p className="truncate text-sm text-muted">{subtitle}</p>
+
+            {ownBlock}
+
+            {pub && kind === 'letter' ? (
+              <div className="mt-4">
+                <RecipientField label="لمن تهديها؟" value={recipient} onChange={setRecipient} />
+              </div>
+            ) : (
+              <label className="mt-4 block text-sm text-paper-dim">
+                لمن تهديها؟
+                <input
+                  value={to}
+                  onChange={(e) => setRecipient({ ...recipient, name: e.target.value.slice(0, 40) })}
+                  onKeyDown={done}
+                  enterKeyHint="done"
+                  placeholder="اسم من تهديه"
+                  autoComplete="off"
+                  className={field}
+                />
+              </label>
+            )}
+            {own && fromField}
+
+            {/* everything else already has a good answer: folded, with the answer written on the fold */}
+            <div className="mt-5 divide-y divide-line/40 border-y border-line/40">
+              {!own && (
+                <Fold title="أضف اسمك وكلمة منك" summary={extras || 'اختياري'}>
+                  {fromField}
+                  <label className="mt-4 block text-sm text-paper-dim">
+                    كلمة منك <span className="text-muted">(اختيارية)</span>
+                    <textarea
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value.slice(0, 280))}
+                      rows={2}
+                      placeholder={withPoem ? 'أهديك هذه الأبيات لأنها تشبهك…' : 'أهديك هذه اللوحة لأنها تشبهك…'}
+                      className={`${field} !h-auto resize-none py-2.5 font-poem leading-8`}
+                    />
+                  </label>
+                </Fold>
+              )}
+              <Fold title="شكل الهدية" summary={summary}>
+                <div className="space-y-4 pt-3 text-sm">{rows}</div>
+              </Fold>
+            </div>
+
+            <div role="radiogroup" aria-label="كيف تصل الهدية" className="mt-5">
+              <p className="text-sm text-paper-dim">كيف تصل؟</p>
+              {ways.map(([id, title, hint, Icon]) => (
+                <button key={id} role="radio" aria-checked={how === id} onClick={() => choose(id)} className="flex min-h-14 w-full items-center gap-3 py-1 text-start">
+                  <span className={`grid size-5 shrink-0 place-items-center rounded-full border-2 transition ${how === id ? 'border-gold' : 'border-line'}`}>
+                    {how === id && <span className="size-2.5 rounded-full bg-gold" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-[0.95rem] leading-6 ${how === id ? 'text-paper' : 'text-paper-dim'}`}>{title}</span>
+                    <span className="block truncate text-xs leading-5 text-muted">{hint}</span>
+                  </span>
+                  <Icon size={17} className={`shrink-0 ${how === id ? 'text-gold' : 'text-muted'}`} />
+                </button>
+              ))}
+            </div>
+
+            {panel}
+          </div>
+        </motion.div>
+      </motion.div>
+    )
+  }
 
   return (
     <motion.div
@@ -193,72 +473,34 @@ export function GiftDialog({
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="font-poem text-3xl text-paper">{heading}</h2>
-            <p className="mt-1 truncate text-sm text-muted">
-              {own ? 'قصيدتك أو كلماتك، بلا قصيدة ولا لوحة.' : withPoem && `«${poem.title}»`}
-              {!own && withPoem && art && ' مع '}
-              {!own && art && `لوحة ${art.title_ar || art.title}`}
-            </p>
+            <p className="mt-1 truncate text-sm text-muted">{subtitle}</p>
           </div>
           <button onClick={onClose} className="-me-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-ink-3 hover:text-paper lg:m-0 lg:size-9" aria-label="إغلاق">
             <X size={18} />
           </button>
         </div>
 
-        {/* 1. own words, when there is no poem */}
-        {own && (
-          <div className="mt-4">
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value.slice(0, 2000))}
-              rows={4}
-              autoFocus={!matchMedia('(pointer: coarse)').matches}
-              placeholder="اكتب ما تهديه، كل بيت أو جملة في سطر…"
-              aria-label="نص الإهداء"
-              className={`${input} scrollbar-thin resize-none font-poem !text-lg leading-9 placeholder:font-sans placeholder:text-sm`}
-            />
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              {recorder.state === 'recording' ? (
-                <button onClick={recorder.stop} className="btn-ghost min-h-11 !border-rose/60 text-rose">
-                  <Square size={13} /> أوقف التسجيل · {Math.floor(recorder.elapsed).toLocaleString('ar-EG')} ث
-                </button>
-              ) : recorder.take ? (
-                <>
-                  <button onClick={recorder.play} className="btn-ghost min-h-11">
-                    {recorder.state === 'playing' ? <Pause size={14} /> : <Play size={14} className="text-gold" />} {recorder.state === 'playing' ? 'إيقاف' : 'استمع لتسجيلك'}
-                  </button>
-                  <button onClick={recorder.reset} className="btn-ghost min-h-11">
-                    <RotateCcw size={14} /> أعد التسجيل
-                  </button>
-                </>
-              ) : (
-                <button onClick={recorder.start} disabled={!ownVerses.length} className="btn-ghost min-h-11">
-                  <Mic size={14} className="text-gold" /> سجّلها بصوتك
-                </button>
-              )}
-              {recorder.error && <span className="text-xs text-rose">{recorder.error}</span>}
-            </div>
-          </div>
-        )}
+        {ownBlock}
 
         {/* 2. to whom */}
         <div className="mt-4 grid grid-cols-2 gap-3">
           {pub && kind === 'letter' ? (
             <div className="col-span-2">
-              <RecipientField label="إلى" value={recipient} onChange={setRecipient} />
+              <RecipientField label="لمن تهديها؟" value={recipient} onChange={setRecipient} />
             </div>
           ) : (
             <label className="text-xs text-paper-dim">
-              إلى
+              لمن تهديها؟
               <input value={to} onChange={(e) => setRecipient({ ...recipient, name: e.target.value.slice(0, 40) })} placeholder="اسم من تهديه" className={`${input} mt-1`} />
             </label>
           )}
           <label className={`text-xs text-paper-dim ${pub && kind === 'letter' ? 'col-span-2' : ''}`}>
-            من <span className="text-muted">(اختياري)</span>
-            <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 40))} placeholder="اسمك" className={`${input} mt-1`} />
+            اسمك <span className="text-muted">(اختياري)</span>
+            <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 40))} placeholder="يظهر في آخر الهدية" className={`${input} mt-1`} />
           </label>
           {!own && (
             <label className="col-span-2 text-xs text-paper-dim">
-              كلمة الإهداء <span className="text-muted">(اختيارية)</span>
+              كلمة منك <span className="text-muted">(اختيارية)</span>
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value.slice(0, 280))}
@@ -270,149 +512,42 @@ export function GiftDialog({
           )}
         </div>
 
-        {/* 3. how: a letter unless they say otherwise */}
-        {!focused && (
-          <div role="tablist" aria-label="طريقة الإهداء" className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-ink p-1">
-            {(
-              [
-                ['letter', 'رسالة بختم الشمع', Mail],
-                ['video', 'مقطع فيديو', Film],
-              ] as const
-            ).map(([k, label, Icon]) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={kind === k}
-                onClick={() => setKind(k)}
-                className={`flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm transition lg:h-10 ${kind === k ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
-              >
-                <Icon size={15} className={kind === k ? 'text-gold' : ''} /> {label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* 4. the rest has good defaults: folded, with what is chosen written on the fold */}
-        <details className="group mt-3 rounded-xl border border-line/70">
+        {/* 3. the rest has good defaults: folded, with what is chosen written on the fold */}
+        <details className="group mt-4 rounded-xl border border-line/70">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-xs text-paper-dim">
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 text-paper">تخصيص</span>
+              <span className="shrink-0 text-paper">شكل الهدية</span>
               <span className="truncate text-[11px] text-muted">{summary}</span>
             </span>
             <ChevronDown size={14} className="shrink-0 transition group-open:rotate-180" />
           </summary>
           <div className="space-y-3 border-t border-line/60 px-4 py-3 text-xs">
-            {own ? (
-              <Row label="اللوحة">
-                <button onClick={hang} disabled={hanging === 'busy' || ownVerses.join('').length < 6} aria-pressed={!!ownArt} className={`chip transition ${ownArt ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                  {hanging === 'busy' ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />} {ownArt ? `${ownArt.title_ar || ownArt.title} ✕` : 'علِّق لكلماتك لوحة'}
-                </button>
-                {hanging === 'withheld' && <span className="text-muted">لا تُعلَّق لوحة بجانب ذكر النبي صلى الله عليه وسلم.</span>}
-                {hanging === 'error' && <span className="text-rose">تعذّر اختيار لوحة الآن.</span>}
-              </Row>
-            ) : (
-              painting && (
-                <Row label="الهدية">
-                  {(
-                    [
-                      ['both', 'القصيدة واللوحة'],
-                      ['poem', 'القصيدة وحدها'],
-                      ['painting', 'اللوحة وحدها'],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <button key={k} onClick={() => setContent(k)} aria-pressed={content === k} className={`chip transition ${content === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                      {label}
-                    </button>
-                  ))}
-                </Row>
-              )
-            )}
-            {withPoem && !focused && (
-              <Row label="الإلقاء">
-                {(
-                  [
-                    ...(take ? [['voice', 'بصوتك', Mic] as const] : []),
-                    ['tts', 'الإلقاء الآلي', Volume2],
-                    ['none', 'بلا إلقاء', VolumeX],
-                  ] as const
-                ).map(([k, label, Icon]) => (
-                  <button key={k} onClick={() => setSound(k)} aria-pressed={sound === k} className={`chip transition ${sound === k ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                    <Icon size={12} /> {label}
-                  </button>
-                ))}
-              </Row>
-            )}
-            {!focused && (
-              <Row label="الأجواء">
-                {(
-                  [
-                    ['rain', 'مطر', CloudRain],
-                    ['fire', 'نار', Flame],
-                  ] as const
-                ).map(([k, label, Icon]) => (
-                  <button key={k} onClick={() => toggleFx(k)} aria-pressed={fx.has(k)} className={`chip transition ${fx.has(k) ? '!border-gold text-gold' : 'hover:text-paper'}`}>
-                    <Icon size={12} /> {label}
-                  </button>
-                ))}
-              </Row>
-            )}
-            {kind === 'letter' && (
-              <Row label="الختم">
-                <WaxSeal letter={seal} className="size-9 shrink-0" />
-                <input
-                  value={sealInput}
-                  onChange={(e) => setSealInput([...e.target.value.trim()].slice(-1).join(''))}
-                  placeholder={seal}
-                  maxLength={2}
-                  aria-label="الحرف على ختم الرسالة"
-                  className="block h-10 w-14 rounded-xl border border-line bg-ink/60 px-2 text-center font-poem text-lg text-paper outline-none placeholder:text-muted focus:border-gold/60"
-                />
-                <span className="text-muted">حرف يُطبع على الشمع.</span>
-              </Row>
-            )}
+            {rows}
           </div>
         </details>
 
-        {kind === 'letter' ? (
-          <LetterPanel
-            poem={poem}
-            own={own}
-            painting={art}
-            ids={ids}
-            verses={verses}
-            to={to}
-            recipient={recipient}
-            from={from}
-            message={message}
-            fx={[...fx]}
-            seal={seal}
-            take={withPoem && useVoice ? take : null}
-            recite={withPoem && sound === 'tts'}
-            silent={sound === 'none'}
-            voices={voices}
-            wall={wall}
-            pub={pub}
-            onPub={setPub}
-            onPublished={(p) => {
-              if (own) sessionStorage.removeItem(DRAFT)
-              onPublished?.(p)
-            }}
-          />
-        ) : (
-          <VideoPanel
-            key={content + sound}
-            poem={poem}
-            painting={art}
-            verses={verses}
-            to={to}
-            from={from}
-            message={message}
-            fx={[...fx]}
-            take={withPoem && useVoice ? take : null}
-            silent={sound === 'none'}
-            speed={speed}
-          />
+        {/* 4. how it arrives: one choice, in the phone's words; what each means is said under it */}
+        {ways.length > 1 && (
+          <div className="mt-4">
+            <p id="gift-how" className="text-xs text-paper-dim">كيف تصل؟</p>
+            <div role="radiogroup" aria-labelledby="gift-how" className={`mt-1.5 grid gap-1 rounded-full bg-ink p-1 ${ways.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {ways.map(([id, title, hint, Icon]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={how === id}
+                  title={hint}
+                  onClick={() => choose(id)}
+                  className={`flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm transition ${how === id ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
+                >
+                  <Icon size={15} className={how === id ? 'text-gold' : ''} /> {title}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
+
+        {panel}
       </motion.div>
     </motion.div>
   )
@@ -436,7 +571,7 @@ function LetterPanel({
   voices,
   wall,
   pub,
-  onPub,
+  phone = false,
   onPublished,
 }: {
   poem: Poem
@@ -459,7 +594,8 @@ function LetterPanel({
   voices: VoiceSettings | null
   wall: boolean
   pub: boolean
-  onPub: (on: boolean) => void
+  /** phone: private or public is chosen above, and the one way to send comes first */
+  phone?: boolean
   onPublished: (p: Published) => void
 }) {
   const [link, setLink] = useState<string | null>(null)
@@ -608,33 +744,12 @@ function LetterPanel({
   const wide = matchMedia('(min-width: 1024px) and (pointer: fine)').matches
   const canShare = 'share' in navigator && !wide
 
-  const btn = 'btn-ghost !justify-center !py-2 text-sm max-lg:min-h-11'
+  const btn = phone
+    ? 'flex h-11 items-center justify-center gap-1.5 whitespace-nowrap text-[0.8125rem] text-paper-dim active:text-gold aria-disabled:opacity-40'
+    : 'btn-ghost !justify-center !py-2 text-sm max-lg:min-h-11'
   return (
-    <div className="mt-4">
-      {wall && (
-        <div role="radiogroup" aria-label="من يقرأ الإهداء" className="grid grid-cols-2 gap-1 rounded-3xl bg-ink p-1">
-          {(
-            [
-              [false, 'خاصّ', 'رابط لمن تهديه', Lock],
-              [true, 'عامّ', 'في صفحة الإهداءات', Megaphone],
-            ] as const
-          ).map(([value, label, hint, Icon]) => (
-            <button
-              key={label}
-              role="radio"
-              aria-checked={pub === value}
-              onClick={() => onPub(value)}
-              className={`flex min-h-12 flex-col items-center justify-center rounded-[1.25rem] px-2 py-1.5 transition ${pub === value ? 'bg-ink-3 text-paper' : 'text-muted hover:text-paper-dim'}`}
-            >
-              <span className="flex items-center gap-1.5 whitespace-nowrap text-sm">
-                <Icon size={14} className={pub === value ? 'text-gold' : ''} /> {label}
-              </span>
-              <span className="whitespace-nowrap text-[11px] leading-4 opacity-75">{hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <p className={`text-xs leading-6 text-muted ${wall ? 'mt-2' : ''}`}>
+    <div className={phone ? 'mt-3 flex flex-col' : 'mt-2'}>
+      <p className={`text-xs leading-6 text-muted ${phone ? (pub ? '' : 'order-last mt-3 text-center') : ''}`}>
         {pub ? (
           <>
             يقرؤها كل زائر، وتظهر لمن يبحث عن {recipient.kind === 'handle' ? 'معرّف' : 'اسم'} من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
@@ -664,7 +779,7 @@ function LetterPanel({
         )}
       </p>
       {take && !pub && (
-        <div className="mt-3 rounded-xl border border-gold/30 bg-gold/5 p-3">
+        <div className={`mt-3 rounded-xl bg-gold/5 p-3 ${phone ? '' : 'border border-gold/30'}`}>
           {canStore && (
             <div className="mb-3 flex flex-wrap gap-2 text-xs">
               <button onClick={() => setCarry('inside')} aria-pressed={carry === 'inside'} className={`chip transition ${carry === 'inside' ? '!border-gold text-gold' : 'hover:text-paper'}`}>
@@ -737,24 +852,25 @@ function LetterPanel({
       )}
 
       {/* the private letter: one clear way to send it, the others beside it */}
-      {!pub && (
-        <div className="mt-3 grid grid-cols-3 gap-2">
+      {!pub && !(phone && inside && !stored) && (
+        <div className={phone ? `mt-3 grid ${canShare ? 'grid-cols-4' : 'grid-cols-3'} gap-x-1 gap-y-1.5` : 'mt-3 grid grid-cols-3 gap-2'}>
           {canShare ? (
-            <button onClick={share} disabled={!link} className={`col-span-3 h-12 text-base btn-gold !py-0`}>
-              <Share2 size={16} /> أرسل الرسالة
+            <button onClick={share} disabled={!link} className={`${phone ? 'col-span-full h-13' : 'col-span-3 h-12'} text-base btn-gold !py-0`}>
+              <Share2 size={16} /> أرسل الهدية
             </button>
           ) : (
-            <button onClick={copy} disabled={!link} className={`col-span-3 h-12 text-base btn-gold !py-0`}>
-              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'نُسخ الرابط، أرسله لمن تحب' : 'انسخ رابط الرسالة'}
+            <button onClick={copy} disabled={!link} className={`${phone ? 'col-span-full h-13' : 'col-span-3 h-12'} text-base btn-gold !py-0`}>
+              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'نُسخ الرابط، أرسله لمن تحب' : 'انسخ رابط الهدية'}
             </button>
           )}
-          {canShare ? (
+          {canShare && (
             <button onClick={copy} disabled={!link} className={btn}>
               {copied ? <Check size={14} className="text-gold" /> : <Copy size={14} />} {copied ? 'نُسخ' : 'نسخ الرابط'}
             </button>
-          ) : (
+          )}
+          {(phone || !canShare) && (
             <a href={link ?? undefined} target="_blank" rel="noreferrer" className={btn}>
-              <Eye size={14} /> معاينة
+              <Eye size={14} /> عاينها
             </a>
           )}
           <a href={link ? `https://wa.me/?text=${encodeURIComponent(`${note}\n${link}`)}` : undefined} target="_blank" rel="noreferrer" className={btn}>
@@ -772,7 +888,7 @@ function LetterPanel({
         </button>
       )}
 
-      {!pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}
+      {!phone && !pub && !link && inside && !stored && <p className="mt-2 text-xs text-muted">جهّز الرسالة بصوتك أولاً، أو اختر «ملف مرفق مع الرابط».</p>}
 
       {/* public: one press, named for what it does */}
       {wall && pub && (
@@ -805,7 +921,7 @@ function LetterPanel({
             </div>
           ) : (
             <>
-              <button onClick={publish} disabled={!!missing || publishing} className="btn-gold h-12 w-full !py-0 text-base">
+              <button onClick={publish} disabled={!!missing || publishing} className={`btn-gold w-full !py-0 text-base ${phone ? 'h-13' : 'h-12'}`}>
                 {publishing ? <Loader2 size={16} className="animate-spin" /> : <Megaphone size={16} />} انشرها للجميع
               </button>
               {(pubError || missing) && <p className={`mt-2 text-xs ${pubError ? 'text-rose' : 'text-muted'}`}>{pubError ?? missing}</p>}
@@ -1025,7 +1141,7 @@ function VideoPanel({
             </button>
           </>
         ) : (
-          <button onClick={make} className="btn-gold !py-2 text-sm">
+          <button onClick={make} className="btn-gold !py-2 text-sm max-lg:h-13 max-lg:w-full max-lg:!py-0 max-lg:text-base">
             <Film size={15} /> {state === 'error' ? 'حاول مجدداً' : 'اصنع المقطع'}
           </button>
         )}
@@ -1044,11 +1160,25 @@ function Remaining({ progress, startedAt }: { progress: number; startedAt: numbe
   return <span className="shrink-0 tabular-nums">{left < 60 ? `${left.toLocaleString('ar-EG')} ث` : `${Math.ceil(left / 60).toLocaleString('ar-EG')} د`}</span>
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, stack = false, children }: { label: string; stack?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="w-14 shrink-0 text-muted">{label}</span>
+      <span className={stack ? 'w-full text-paper-dim' : 'w-24 shrink-0 text-muted'}>{label}</span>
       {children}
     </div>
+  )
+}
+
+/** A folded part of the phone's gift: its name, and what is chosen now written beside it. */
+function Fold({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0 text-[0.95rem] text-paper">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-end text-xs text-muted">{summary}</span>
+        <ChevronDown size={16} className="shrink-0 text-muted transition group-open:rotate-180" />
+      </summary>
+      <div className="pb-4">{children}</div>
+    </details>
   )
 }

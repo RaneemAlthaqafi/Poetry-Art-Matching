@@ -1,5 +1,5 @@
-import { BookOpen, Dices, Feather, Gift, Image, Loader2, PenLine, Search, X } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { BookOpen, ChevronLeft, ChevronRight, Dices, Feather, Gift, Image, Loader2, PenLine, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api'
 
 type Tab = 'diwan' | 'samples' | 'write'
@@ -10,12 +10,15 @@ export function PoemPicker({
   onPick,
   onDedicate,
   bare = false,
+  mobile = false,
 }: {
   library: boolean
   onPick: (p: Poem) => void
   /** dedicate the visitor's own words as they are, without a painting */
   onDedicate?: (text: string) => void
   bare?: boolean
+  /** phone: one thing to do first (search), the famous poems under it, and the two other ways as named rows */
+  mobile?: boolean
 }) {
   const [tab, setTab] = useState<Tab>(library ? 'diwan' : 'samples')
   useEffect(() => setTab(library ? 'diwan' : 'samples'), [library])
@@ -26,8 +29,34 @@ export function PoemPicker({
     { id: 'write', label: 'قصيدتك', icon: PenLine },
   ]
 
+  if (mobile && library)
+    return (
+      <div className={bare ? 'pb-2' : ''}>
+        {tab !== 'diwan' && (
+          <button onClick={() => setTab('diwan')} className="-ms-1 mb-2 flex h-11 items-center gap-1 whitespace-nowrap pe-3 text-sm text-paper-dim active:text-paper">
+            <ChevronRight size={17} className="text-gold" /> رجوع إلى البحث
+          </button>
+        )}
+        {tab === 'diwan' && (
+          <DiwanTab
+            enabled
+            mobile
+            onPick={onPick}
+            more={
+              <div className="mt-5 divide-y divide-line/40 border-t border-line/40">
+                <Way icon={<Feather size={18} />} title="قصائد مختارة" hint="مغنّاة، أو بأصوات شعرائها" onClick={() => setTab('samples')} />
+                <Way icon={<PenLine size={18} />} title="اكتب قصيدتك أو كلماتك" hint="نعلّق لها لوحة، أو تهديها كما هي" onClick={() => setTab('write')} />
+              </div>
+            }
+          />
+        )}
+        {tab === 'samples' && <SamplesTab onPick={onPick} />}
+        {tab === 'write' && <WriteTab onPick={onPick} onDedicate={onDedicate} />}
+      </div>
+    )
+
   return (
-    <div className={bare ? 'pb-2' : 'panel p-4'}>
+    <div className={bare ? 'pb-2' : mobile ? '' : 'panel p-4'}>
       <div role="tablist" className="mb-4 flex gap-1 rounded-full bg-ink p-1">
         {tabs.map((t) => (
           <button
@@ -51,9 +80,22 @@ export function PoemPicker({
   )
 }
 
+function Way({ icon, title, hint, onClick }: { icon: ReactNode; title: string; hint: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex min-h-16 w-full items-center gap-3 py-2 text-start active:bg-ink-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink-3 text-gold">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.95rem] text-paper">{title}</span>
+        <span className="block truncate text-xs text-muted">{hint}</span>
+      </span>
+      <ChevronLeft size={16} className="shrink-0 text-muted" />
+    </button>
+  )
+}
+
 const STARTERS = ['قفا نبك', 'الخيل والليل', 'أضحى التنائي', 'أراك عصي الدمع', 'إذا الشعب يوما أراد الحياة', 'على هذه الأرض', 'قارئة الفنجان', 'يا دجلة الخير']
 
-function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => void }) {
+function DiwanTab({ enabled, onPick, mobile = false, more }: { enabled: boolean; onPick: (p: Poem) => void; mobile?: boolean; more?: ReactNode }) {
   const [q, setQ] = useState('')
   const [where, setWhere] = useState<'all' | 'titles' | 'verses'>('all')
   const [results, setResults] = useState<PoemSummary[] | null>(null)
@@ -138,12 +180,33 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
     }
   }
 
+  const eraSelect = (cls: string) => (
+    <select value={era ?? ''} onChange={(e) => setEra(e.target.value ? Number(e.target.value) : undefined)} aria-label="العصر" className={cls}>
+      <option value="">من كل العصور</option>
+      {eras.map((e) => (
+        <option key={e.id} value={e.id}>
+          {e.name}
+        </option>
+      ))}
+    </select>
+  )
+  const scopes =
+    q &&
+    (['all', 'titles', 'verses'] as const).map((w) => (
+      <button key={w} onClick={() => setWhere(w)} className={`chip ${where === w ? 'border-gold/60 text-gold' : ''}`}>
+        {{ all: 'الكل', titles: 'العناوين', verses: 'الأبيات' }[w]}
+      </button>
+    ))
+
   return (
     <div className="space-y-3">
       <form
-        onSubmit={(e) => e.preventDefault()}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (mobile) (document.activeElement as HTMLElement | null)?.blur()
+        }}
         role="search"
-        className="flex items-center gap-2 rounded-full border border-line bg-ink px-4 focus-within:border-gold/60"
+        className={`flex items-center gap-2 rounded-full border bg-ink px-4 focus-within:border-gold/60 ${mobile ? 'border-gold/40' : 'border-line'}`}
       >
         <Search size={16} className="text-muted" />
         <input
@@ -151,14 +214,15 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             // keyboard: down (or Enter) steps from the box into what was found
-            if ((e.key === 'ArrowDown' || e.key === 'Enter') && results?.length) {
+            if (!mobile && (e.key === 'ArrowDown' || e.key === 'Enter') && results?.length) {
               e.preventDefault()
               list.current?.querySelector('button')?.focus()
             }
           }}
           placeholder="ابحث عن قصيدة، بيت، أو شاعر…"
           aria-label="ابحث في مكتبة الشعر"
-          className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted lg:py-2.5"
+          enterKeyHint="search"
+          className={`w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted lg:py-2.5 ${mobile ? 'h-13' : 'py-3'}`}
         />
         {busy === 'search' ? (
           <Loader2 size={16} className="animate-spin text-gold" />
@@ -170,45 +234,28 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
           )
         )}
       </form>
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        {q &&
-          (['all', 'titles', 'verses'] as const).map((w) => (
-            <button
-              key={w}
-              onClick={() => setWhere(w)}
-              className={`chip ${where === w ? 'border-gold/60 text-gold' : ''}`}
-            >
-              {{ all: 'الكل', titles: 'العناوين', verses: 'الأبيات' }[w]}
-            </button>
-          ))}
-        <select
-          value={era ?? ''}
-          onChange={(e) => setEra(e.target.value ? Number(e.target.value) : undefined)}
-          aria-label="العصر"
-          className="rounded-full border border-line bg-ink px-2 py-0.5 text-paper-dim outline-none max-lg:min-h-9 max-lg:px-3"
-        >
-          <option value="">كل العصور</option>
-          {eras.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name}
-            </option>
-          ))}
-        </select>
-        <button
-          className="btn-ghost ms-auto whitespace-nowrap !py-1 max-lg:min-h-9"
-          disabled={!!busy}
-          onClick={() => run(async () => onPick(await api.random(era)), 'random')}
-        >
-          {busy === 'random' ? <Loader2 size={14} className="animate-spin" /> : <Dices size={14} />}
-          قصيدة عشوائية
-        </button>
-      </div>
+      {mobile ? (
+        q && <div className="flex flex-wrap items-center gap-2 text-xs">{scopes}</div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {scopes}
+          {eraSelect('rounded-full border border-line bg-ink px-2 py-0.5 text-paper-dim outline-none max-lg:min-h-9 max-lg:px-3')}
+          <button
+            className="btn-ghost ms-auto whitespace-nowrap !py-1 max-lg:min-h-9"
+            disabled={!!busy}
+            onClick={() => run(async () => onPick(await api.random(era)), 'random')}
+          >
+            {busy === 'random' ? <Loader2 size={14} className="animate-spin" /> : <Dices size={14} />}
+            فاجئني بقصيدة
+          </button>
+        </div>
+      )}
       {error && <p className="text-sm text-rose">{error}</p>}
       {!results && !q && (
         <div className="pt-1">
-          <p className="mb-2 text-xs text-muted">ابدأ بإحدى الروائع</p>
+          <p className="mb-2 text-xs text-muted">{mobile ? 'أو ابدأ بإحدى الروائع' : 'ابدأ بإحدى الروائع'}</p>
           <div className="flex flex-wrap gap-1.5">
-            {STARTERS.map((s) => (
+            {(mobile ? STARTERS.slice(0, 5) : STARTERS).map((s) => (
               <button
                 key={s}
                 disabled={!!busy}
@@ -225,6 +272,20 @@ function DiwanTab({ enabled, onPick }: { enabled: boolean; onPick: (p: Poem) => 
               </button>
             ))}
           </div>
+          {mobile && (
+            <div className="mt-5 flex items-center gap-1">
+              <button
+                className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line text-[0.95rem] text-paper active:border-gold/60 disabled:opacity-50"
+                disabled={!!busy}
+                onClick={() => run(async () => onPick(await api.random(era)), 'random')}
+              >
+                {busy === 'random' ? <Loader2 size={17} className="animate-spin text-gold" /> : <Dices size={17} className="text-gold" />}
+                فاجئني بقصيدة
+              </button>
+              {eraSelect('h-12 max-w-[42%] shrink-0 rounded-full bg-transparent px-2 text-sm text-paper-dim outline-none')}
+            </div>
+          )}
+          {more}
         </div>
       )}
       {poets.length > 0 && (

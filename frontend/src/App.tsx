@@ -34,6 +34,8 @@ export default function App({ active = true }: { active?: boolean }) {
   // a dedication of the visitor's own words, with no poem chosen and no painting (from «قصيدتك»)
   const [ownGift, setOwnGift] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
+  // phone: the gift asks for the reader's own voice first, and the recorder opens
+  const [recordSignal, setRecordSignal] = useState(0)
   const rec = useRecitation(poem?.verses ?? null)
   // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
   const [mode, setMode] = useState<'listen' | 'record' | 'original'>('listen')
@@ -70,7 +72,8 @@ export default function App({ active = true }: { active?: boolean }) {
   }, [immersive])
 
   // desktop: the keyboard does what the eye expects. Space listens and pauses, the arrows move between
-  // verses (left is forward, as the page reads), F fills the screen, and / goes to the search.
+  // verses (left is forward, as the page reads), F enlarges the painting, and / goes to the search.
+  // Each key is written on the control it presses (the listen button, the verse steppers, the painting).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (!desktop || !active || immersive || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
@@ -80,7 +83,11 @@ export default function App({ active = true }: { active?: boolean }) {
     if (e.code === 'Slash') {
       e.preventDefault()
       setPickerOpen(true)
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('form[role=search] input')?.focus())
+      // at once when the search is already on the page, so nothing typed straight after is lost
+      const box = () => document.querySelector<HTMLInputElement>('form[role=search] input')
+      const open = box()
+      if (open) open.focus()
+      else requestAnimationFrame(() => box()?.focus())
       return
     }
     if (!poem || voice.state === 'recording') return
@@ -108,6 +115,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const pick = (p: Poem) => {
     setPoem(p)
     if (mode === 'original' && !p.recordings?.length) setMode('listen')
+    // phone: a recording belongs to the poem it was read from
+    if (!desktop && mode === 'record') changeMode('listen')
     setPickerOpen(false)
     setResult(null)
     setPainting(null)
@@ -145,7 +154,7 @@ export default function App({ active = true }: { active?: boolean }) {
     }
   }
 
-  const poemView = poem && (
+  const poemView = poem && desktop && (
     <PoemView
       poem={poem}
       rec={rec}
@@ -155,7 +164,6 @@ export default function App({ active = true }: { active?: boolean }) {
       selected={selected}
       onSelect={setSelected}
       onGift={painting || withheld ? () => setGift(true) : undefined}
-      mobile={!desktop}
     />
   )
 
@@ -174,6 +182,15 @@ export default function App({ active = true }: { active?: boolean }) {
           speed={rec.speed}
           voices={status?.voices ?? null}
           wall={status?.wall !== false}
+          onRecord={
+            desktop
+              ? undefined
+              : () => {
+                  setGift(false)
+                  setImmersive(false)
+                  setRecordSignal((n) => n + 1)
+                }
+          }
           onClose={() => setGift(false)}
         />
       )}
@@ -205,10 +222,14 @@ export default function App({ active = true }: { active?: boolean }) {
           matching={matching}
           error={error}
           player={player}
-          progress={player.kind === 'site' ? rec.progress : 0}
-          canPlay={mode !== 'original'}
-          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} />}
-          poemView={poemView}
+          rec={rec}
+          voice={voice}
+          mode={mode}
+          onMode={changeMode}
+          selected={selected}
+          onSelectVerses={setSelected}
+          recordSignal={recordSignal}
+          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} mobile />}
           loading={<MatchingStages paintings={status?.index?.paintings} />}
           footer={<Footer />}
           wall={status?.wall !== false}
@@ -231,21 +252,11 @@ export default function App({ active = true }: { active?: boolean }) {
           </h1>
           <p className="mt-2.5 text-xs text-muted">{TAGLINE} · الشعر العربي يلتقي بروائع الفن العالمي</p>
         </div>
-        <div className="relative">
-          {status?.wall !== false && (
-            <Link to={WALL} className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-paper-dim transition hover:text-gold">
-              <MailOpen size={16} className="text-gold/80" /> الإهداءات
-            </Link>
-          )}
-          {poem && painting && !withheld && (
-            <p className="absolute end-0 top-full mt-1 flex items-center gap-1.5 whitespace-nowrap px-3 text-[11px] text-muted" aria-label="اختصارات لوحة المفاتيح: المسافة للاستماع والإيقاف، السهمان للبيت التالي والسابق، حرف F لملء الشاشة">
-              <span className="key">مسافة</span> استماع
-              <span className="key ms-2">←</span>
-              <span className="key">→</span> بين الأبيات
-              <span className="key ms-2">F</span> ملء الشاشة
-            </p>
-          )}
-        </div>
+        {status?.wall !== false && (
+          <Link to={WALL} className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-paper-dim transition hover:text-gold">
+            <MailOpen size={16} className="text-gold/80" /> الإهداءات
+          </Link>
+        )}
       </header>
 
       <main className="grid gap-6 lg:grid-cols-2">
@@ -298,13 +309,13 @@ export default function App({ active = true }: { active?: boolean }) {
               <motion.div key="empty" {...fade} className="panel grid min-h-[60vh] place-items-center p-10 text-center">
                 <div className="max-w-sm">
                   <Wand2 className="mx-auto text-gold/70" size={30} />
-                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونجد لها لوحتها</p>
+                  <p className="mt-4 font-poem text-2xl leading-relaxed text-paper">اختر قصيدة، ونعلّق لها لوحتها</p>
                   <p className="mt-3 text-sm leading-7 text-muted">
                     نقرأ صور القصيدة ومشاعرها، ثم نتأمل أشهر لوحات العالم لنختار أقربها إلى روحها، ونخبرك بما
                     يجمع بينهما.
                   </p>
                   <ol className="mt-7 flex items-start justify-center gap-6 whitespace-nowrap text-xs leading-5 text-paper-dim">
-                    {['اختر قصيدة', 'استمع إليها أو ألقِها بصوتك', 'أهدِها لمن تحب'].map((step, k) => (
+                    {['اختر قصيدة', 'استمع إليها أو سجّلها بصوتك', 'أهدِها لمن تحب'].map((step, k) => (
                       <li key={step} className="flex flex-col items-center gap-1.5">
                         <span className="grid size-6 place-items-center rounded-full border border-gold/50 font-poem text-sm text-gold">{(k + 1).toLocaleString('ar-EG')}</span>
                         {step}

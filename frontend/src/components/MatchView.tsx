@@ -1,6 +1,6 @@
 import { ChevronDown, ExternalLink, Gift, Maximize2, RefreshCw, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { paintingImg, SIZES, type MatchResult, type Painting, type Reading } from '../api'
 
 export function MatchView({
@@ -11,8 +11,6 @@ export function MatchView({
   onImmersive,
   onGift,
   busy,
-  mobile = false,
-  afterHero,
 }: {
   result: MatchResult
   painting: Painting
@@ -21,16 +19,12 @@ export function MatchView({
   onImmersive: () => void
   onGift: () => void
   busy: boolean
-  /** phone layout: the painting edge to edge, actions live in the app's bottom bar */
-  mobile?: boolean
-  /** shown right under the painting (on the phone: the verse being heard) */
-  afterHero?: ReactNode
 }) {
   const all = [result.painting, ...result.alternatives]
   const isBest = painting.id === result.painting.id
 
   const details = (
-    <div className={`space-y-3 ${mobile ? 'pt-4' : 'px-6 py-5'}`}>
+    <div className="space-y-3 px-6 py-5">
       <div className="min-w-0">
         {painting.title_ar && <h3 className="font-poem text-2xl leading-snug text-paper">{painting.title_ar}</h3>}
         <p dir="ltr" className={`line-clamp-2 text-right ${painting.title_ar ? 'text-sm text-paper-dim' : 'text-xl font-medium text-paper'}`}>
@@ -41,17 +35,6 @@ export function MatchView({
           {painting.date ? ` · ${painting.date}` : ''}
           {painting.style ? ` · ${painting.style}` : ''}
         </p>
-        {mobile && (
-          <a
-            href={painting.link}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-1 flex min-h-11 max-w-full items-center gap-1.5 text-xs text-muted active:text-gold"
-          >
-            <ExternalLink size={12} className="shrink-0" />
-            <span className="truncate">{painting.source}</span>
-          </a>
-        )}
       </div>
 
       {isBest && result.reason && (
@@ -66,22 +49,14 @@ export function MatchView({
   )
 
   const strip = all.length > 1 && (
-    <div className={mobile ? 'pt-2' : ''}>
-      <p className="mb-2 text-xs text-muted">لوحات قريبة من روح القصيدة</p>
-      <div
-        className={
-          mobile
-            ? 'scrollbar-none -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 pb-1'
-            : 'grid grid-cols-5 gap-2'
-        }
-      >
+    <div>
+      <p className="mb-2 text-xs text-muted">لوحات أخرى قريبة من القصيدة، اختر منها</p>
+      <div className="grid grid-cols-5 gap-2">
         {all.map((p) => (
           <button
             key={p.id}
             onClick={() => onSelect(p)}
-            className={`group relative aspect-square overflow-hidden rounded-xl border bg-ink-3 transition ${
-              mobile ? 'w-[5.5rem] shrink-0 snap-start' : ''
-            } ${p.id === painting.id ? 'border-gold ring-1 ring-gold/40' : 'border-line/60 opacity-70 hover:opacity-100'}`}
+            className={`group relative aspect-square overflow-hidden rounded-xl border bg-ink-3 transition ${p.id === painting.id ? 'border-gold ring-1 ring-gold/40' : 'border-line/60 opacity-70 hover:opacity-100'}`}
             title={`${p.title_ar || p.title} — ${p.artist_ar || p.artist}`}
             aria-label={`${p.title_ar || p.title} — ${p.artist_ar || p.artist}`}
             aria-pressed={p.id === painting.id}
@@ -97,18 +72,6 @@ export function MatchView({
       </div>
     </div>
   )
-
-  if (mobile)
-    return (
-      <div>
-        <div className="-mx-4">
-          <Hero painting={painting} onImmersive={onImmersive} maxHeight="58svh" />
-        </div>
-        {afterHero}
-        {details}
-        <div className="mt-4">{strip}</div>
-      </div>
-    )
 
   return (
     <div className="space-y-4">
@@ -154,7 +117,8 @@ function Hero({ painting, onImmersive, maxHeight, steady = false }: { painting: 
         onClick={onImmersive}
         className={`group relative block w-full cursor-zoom-in overflow-hidden bg-black/40${steady ? ' transition-[height] duration-500 ease-out' : ''}`}
         style={ratio ? { height: steady ? `clamp(38vh, calc(100cqw * ${ratio.toFixed(4)}), ${maxHeight})` : `min(${maxHeight}, calc(100cqw * ${ratio.toFixed(4)}))` } : undefined}
-        aria-label="اعرض اللوحة بملء الشاشة مع الإلقاء"
+        aria-label="كبّر اللوحة واستمع للإلقاء فوقها"
+        aria-keyshortcuts="F"
       >
         <AnimatePresence initial={false}>
           <motion.img
@@ -178,14 +142,17 @@ function Hero({ painting, onImmersive, maxHeight, steady = false }: { painting: 
           />
         </AnimatePresence>
         <span className="absolute bottom-3 left-3 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-ink/70 px-3 py-1.5 text-xs text-paper backdrop-blur transition group-hover:bg-ink">
-          <Maximize2 size={13} /> ملء الشاشة
+          <Maximize2 size={13} /> كبّر اللوحة
+          <span className="key" aria-hidden>
+            F
+          </span>
         </span>
       </button>
     </div>
   )
 }
 
-function ReadingChips({ reading }: { reading: Reading | null | undefined }) {
+export function ReadingChips({ reading }: { reading: Reading | null | undefined }) {
   const [open, setOpen] = useState(false)
   if (!reading) return null
   const groups: [string, string[] | undefined][] = [
