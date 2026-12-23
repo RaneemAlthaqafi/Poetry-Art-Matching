@@ -51,7 +51,7 @@ INDEX_FIELDS = ("id", "source", "title", "title_ar", "artist", "artist_ar", "dat
 # a model that calls a painting family friendly and then describes bare bodies is not believed; scenes of
 # gods, cherubs and the ring were undressed on the contact sheets more often than not
 _UNDRESSED = re.compile(r"\b(nudes?|naked|semi-nude|half-naked|bare[- ]breasted|unclothed|undressed|nudity|"
-                        r"cherubs?|putti|putto|cupids?|goddess(?:es)?|nymphs?|satyrs?|boxers?|wrestlers?|"
+                        r"cherub\w*|putti|putto|cupids?|goddess(?:es)?|nymphs?|satyrs?|boxers?|wrestlers?|"
                         r"bacchan\w+|mythological|deity|deities|gods?|saviou?r|blue-skinned)\b|"
                         r"عاري|عارية|عراة|العري|عُري|شبه عار", re.I)
 

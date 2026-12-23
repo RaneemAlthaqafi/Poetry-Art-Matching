@@ -41,3 +41,13 @@ wd-Q6691716
 wd-Q5826402
 wd-Q83901189
 wd-Q3882034
+wd-Q747304
+nga-46487
+met-435741
+met-436078
+nga-163527
+met-437845
+# an artist who died in 1986: the museum's CC0 holds in the United States only
+cma-135420
+cma-153606
+cma-172784
