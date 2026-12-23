@@ -367,17 +367,35 @@ export default function App({ active = true }: { active?: boolean }) {
 }
 
 function Footer() {
+  const a = 'text-paper-dim hover:text-gold'
   return (
     <footer className="text-center text-xs leading-6 text-muted">
       القصائد من مجموعة{' '}
-      <a href="https://huggingface.co/datasets/arbml/ashaar" className="text-paper-dim hover:text-gold" target="_blank">
+      <a href="https://huggingface.co/datasets/arbml/ashaar" className={a} target="_blank" rel="noreferrer">
         أشعار
       </a>
-      · اللوحات من متاحف مفتوحة و
-      <a href="https://commons.wikimedia.org" className="text-paper-dim hover:text-gold" target="_blank">
+      <br />
+      اللوحات (ملكية عامة) من{' '}
+      <a href="https://www.nga.gov" className={a} target="_blank" rel="noreferrer">
+        المعرض الوطني للفنون بواشنطن
+      </a>
+      {' '}و
+      <a href="https://www.metmuseum.org" className={a} target="_blank" rel="noreferrer">
+        متحف المتروبوليتان
+      </a>
+      {' '}و
+      <a href="https://www.clevelandart.org" className={a} target="_blank" rel="noreferrer">
+        متحف كليفلاند للفنون
+      </a>
+      {' '}و
+      <a href="https://commons.wikimedia.org" className={a} target="_blank" rel="noreferrer">
         ويكيميديا كومنز
-      </a>{' '}
-      (ملكية عامة) · الإلقاء آلي
+      </a>
+      <br />
+      الإلقاء آليّ بنموذج{' '}
+      <a href="https://huggingface.co/oddadmix/tiny-voca-arabic" className={a} target="_blank" rel="noreferrer" dir="ltr">
+        tiny-voca-arabic
+      </a>
     </footer>
   )
 }
