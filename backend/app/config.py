@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     # --- storage -------------------------------------------------------------------------------
     data_dir: Path = BACKEND_DIR / "data"
+    index_name: str = "index"        # folder under data/ holding the painting index (an older one to compare)
 
     # --- LLM / VLM (any OpenAI-compatible endpoint) -----------------------------------------------
     # Default: Gemma 4 31B on Google AI Studio's free tier (key: https://aistudio.google.com/apikey).
@@ -91,7 +92,7 @@ class Settings(BaseSettings):
 
     @property
     def index_dir(self) -> Path:
-        return self.data_dir / "index"
+        return self.data_dir / self.index_name
 
     @property
     def cache_dir(self) -> Path:

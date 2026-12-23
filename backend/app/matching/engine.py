@@ -61,8 +61,19 @@ _RELIGIOUS_SCENE = re.compile(
     r"biblical|Bible|Old Testament|Moses|Abraham|Joseph|Jacob|Jeremiah|David|Solomon|prophets?)\b", re.I)
 
 
+# The same reverence for the miniatures of the Islamic world and of India, which museums hold by the
+# thousand: the Prophet, his family and the prophets under their Arabic and Persian names, and the
+# gods and holy figures of other faiths. Museum subject tags ("Christ", "Saints") count like the title.
+_SACRED_TITLE = re.compile(
+    r"\b(muhammad|mohammed|mahomet|prophets?|mi'?raj|buraq|imams?|husayn|hussein|kaaba|ka'ba|gabriel|jibra'?il|"
+    r"archangel|yusuf|sulayman|ibrahim|musa|maryam|khizr|khidr|qur'?an|koran|bible|biblical|gospel|baptism|"
+    r"god the father|holy family|virgin and child|martyrdom|krishna|vishnu|shiva|rama|radha|durga|ganesha?|"
+    r"hanuman|lakshmi|parvati|brahma|buddha|bodhisattva|jina|tirthankara|ramayana|deity|deities|goddess)\b", re.I)
+
+
 def depicts_religious_figures(p: dict) -> bool:
-    return bool(_RELIGIOUS_TITLE.search(p.get("title") or "")
+    named = " | ".join([p.get("title") or "", *(p.get("tags") or [])])
+    return bool(_RELIGIOUS_TITLE.search(named) or _SACRED_TITLE.search(named)
                 or _RELIGIOUS_SCENE.search((p.get("reading") or {}).get("scene_en") or ""))
 
 
@@ -116,6 +127,10 @@ class PaintingIndex:
                                 for p in self.paintings], dtype=bool)
         self.shown = int((~self.hidden).sum())
         self.horses = np.array([shows_horses(p) for p in self.paintings], dtype=bool)
+        # each painting's labels as sets, made once: scores() compares them with the poem's on every match
+        self.labels = [None if not p.get("reading") or p["reading"].get("source") == "metadata" else
+                       (_tags(p["reading"], "themes"), _tags(p["reading"], "mood", "emotions"),
+                        _tags(p["reading"], "symbols")) for p in self.paintings]
         # CSLS hub correction from scripts/hubness.py: paintings near every poem are lowered a little
         hub_path = s.index_dir / "hubness.npy"
         hub = np.load(hub_path) if hub_path.exists() else None
@@ -172,14 +187,13 @@ class Matcher:
             want_sym = _tags(reading, "symbols")
             w, cap = self.s.tag_weight, self.s.tag_cap
             if w > 0:
-                for i, p in enumerate(self.index.paintings):
-                    r = p.get("reading")
-                    if not r or r.get("source") == "metadata":
+                for i, labels in enumerate(self.index.labels):
+                    if labels is None:
                         continue
-                    bonus = 0.025 * len(want_themes & _tags(r, "themes")) \
-                        + 0.015 * len(want_feel & _tags(r, "mood", "emotions")) \
-                        + 0.01 * len(want_sym & _tags(r, "symbols"))
-                    scores[i] += w * min(bonus, cap)
+                    bonus = 0.025 * len(want_themes & labels[0]) + 0.015 * len(want_feel & labels[1]) \
+                        + 0.01 * len(want_sym & labels[2])
+                    if bonus:
+                        scores[i] += w * min(bonus, cap)
             scores = scores + self._register_terms(reading)
         # famous works get a small lift, so between two equally fitting paintings the one visitors
         # recognise wins (log scale: Mona Lisa ~ +0.04, a lesser-known work ~ +0.01)
