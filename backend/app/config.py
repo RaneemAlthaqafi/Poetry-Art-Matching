@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     voice_max_mb: int = 8
     voice_store_mb: int = 2048
     voice_uploads_per_hour: int = 20
+    # public dedications (app/wall.py): opt-in at gift time, stored in data/wall, removable by their sender
+    wall: bool = True                # false: nothing new is published and the page shows nothing
+    wall_posts_per_hour: int = 5     # per visitor
+    wall_posts_per_day: int = 20
+    wall_daily_cap: int = 3000       # all visitors together: a flood cannot fill the disk
+    wall_reports_per_hour: int = 20
+    wall_report_threshold: int = 3   # different readers reporting one dedication hide it until reviewed
+    admin_token: str = ""            # ADMIN_TOKEN: opens /api/admin/wall (review, hide, restore, remove); empty = closed
     use_vlm_rerank: bool = False    # VLM looks at the top candidates and picks the best fit
 
     # --- poetry library ----------------------------------------------------------------------------

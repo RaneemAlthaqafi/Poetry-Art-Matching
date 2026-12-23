@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from .config import get_settings
@@ -49,6 +49,8 @@ async def lifespan(_app):
     threading.Thread(target=_warm_up, daemon=True).start()
     from . import voices
     voices.start_sweeper()
+    from . import wall
+    wall.start_sweeper()
     yield
 
 
@@ -77,7 +79,8 @@ def status():
     return {"library": lib.stats() if lib.available else None, "llm": settings.llm_enabled, "vlm_model": settings.vlm_model, "live_model": settings.rerank_model,
             "embed_model": settings.embed_model, "index": index,
             "voices": {"enabled": settings.voice_letters, "ttl_days": settings.voice_ttl_days,
-                       "max_mb": settings.voice_max_mb}}
+                       "max_mb": settings.voice_max_mb},
+            "wall": settings.wall}
 
 
 # -- poems (local library) ----------------------------------------------------------------------
@@ -242,6 +245,143 @@ def voice_delete(vid: str, x_delete_token: str = Header("")):
     if not voices.delete(vid, x_delete_token):
         raise HTTPException(404, {"code": "not_found", "message": "التسجيل غير موجود"})
     return Response(status_code=204)
+
+
+# -- public dedications (opt-in, stored as written; see app/wall.py) ------------------------------
+NOINDEX = {"X-Robots-Tag": "noindex, nofollow"}     # people's names: never in a search engine
+
+
+def _client(request: Request) -> str:
+    # behind nginx the address comes in X-Real-IP; the API itself is never exposed directly
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+
+
+def _painting_shown(painting_id: str) -> bool:
+    try:
+        from .matching.engine import get_matcher
+        idx = get_matcher().index
+    except FileNotFoundError:
+        return False
+    i = idx.by_id.get(painting_id)
+    return i is not None and not idx.hidden[i]
+
+
+def _wall_error(e) -> HTTPException:
+    return HTTPException(e.status, {"code": e.code, "message": e.message})
+
+
+class DedicationIn(BaseModel):
+    to: str = Field(max_length=200)
+    sender: str = Field("", max_length=200, alias="from")
+    message: str = Field("", max_length=1000)
+    kind: str = Field("poem", pattern="^(poem|own)$")
+    poem_id: int | None = None                        # a library poem: its verses are read from the library
+    verse_ids: list[int] | None = Field(None, max_length=60)
+    verses: list[list[str]] | None = Field(None, max_length=60)
+    title: str = Field("", max_length=300)
+    poet: str = Field("", max_length=300)
+    painting: str | None = Field(None, max_length=40)
+    seal: str = Field("", max_length=4)
+    recite: bool = True
+    voice_marks: list[float] = Field(default_factory=list, max_length=60)
+
+
+@app.post("/api/wall", status_code=201)
+def wall_publish(body: DedicationIn, request: Request):
+    from . import wall
+    poem = None
+    if body.poem_id is not None:
+        lib = get_library()
+        poem = lib.poem(body.poem_id) if lib.available else None
+    try:
+        out = wall.publish(body.model_dump(by_alias=True), _client(request), poem=poem, painting_ok=_painting_shown)
+    except wall.WallError as e:
+        raise _wall_error(e)
+    return JSONResponse(out, status_code=201, headers=NOINDEX)
+
+
+@app.get("/api/wall")
+def wall_browse(q: str = Query("", max_length=60), before: int | None = Query(None, ge=1)):
+    from . import wall
+    if not settings.wall:
+        return JSONResponse({"items": [], "next": None, "total": 0}, headers=NOINDEX)
+    return JSONResponse(wall.browse(q, before), headers={**NOINDEX, "Cache-Control": "no-store"})
+
+
+@app.get("/api/wall/{pid}")
+def wall_get(pid: str):
+    from . import wall
+    d = wall.get(pid) if settings.wall else None
+    if d is None:
+        raise HTTPException(404, {"code": "gone", "message": "هذا الإهداء غير موجود: حذفه صاحبه أو حُجب للمراجعة"})
+    return JSONResponse(d, headers={**NOINDEX, "Cache-Control": "no-store"})
+
+
+@app.put("/api/wall/{pid}/voice")
+async def wall_voice_put(pid: str, request: Request, x_delete_token: str = Header("")):
+    from . import wall
+    limit = settings.voice_max_mb * 1024 * 1024
+    if int(request.headers.get("content-length") or 0) > limit:
+        raise HTTPException(413, {"code": "too_large", "message": f"التسجيل أكبر من {settings.voice_max_mb} ميغابايت"})
+    data = await request.body()
+    try:
+        return JSONResponse(wall.add_voice(pid, x_delete_token, data, request.headers.get("content-type") or ""), headers=NOINDEX)
+    except wall.WallError as e:
+        raise _wall_error(e)
+
+
+@app.get("/api/wall/{pid}/voice")
+def wall_voice_get(pid: str):
+    from . import wall
+    found = wall.voice(pid) if settings.wall else None
+    if not found:
+        raise HTTPException(404, {"code": "gone", "message": "انتهت مدة حفظ التسجيل أو حذفه صاحبه"})
+    path, media_type = found
+    return FileResponse(path, media_type=media_type, headers={
+        **NOINDEX, "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline", "Content-Security-Policy": "default-src 'none'"})
+
+
+@app.post("/api/wall/{pid}/report")
+def wall_report(pid: str, request: Request):
+    from . import wall
+    try:
+        return JSONResponse(wall.report(pid, _client(request)), headers=NOINDEX)
+    except wall.WallError as e:
+        raise _wall_error(e)
+
+
+@app.delete("/api/wall/{pid}", status_code=204)
+def wall_delete(pid: str, x_delete_token: str = Header("")):
+    from . import wall
+    if not wall.delete(pid, x_delete_token):
+        raise HTTPException(404, {"code": "not_found", "message": "الإهداء غير موجود أو رابط الحذف غير صحيح"})
+    return Response(status_code=204)
+
+
+def _admin(token: str):
+    import hmac
+    # closed unless ADMIN_TOKEN is set; a wrong token looks like a page that does not exist
+    if not settings.admin_token or not hmac.compare_digest(settings.admin_token.encode(), (token or "").encode()):
+        raise HTTPException(404)
+
+
+@app.get("/api/admin/wall")
+def wall_admin_list(status: str = Query("hidden", pattern="^(hidden|live|approved|reported)$"), x_admin_token: str = Header("")):
+    from . import wall
+    _admin(x_admin_token)
+    return JSONResponse(wall.review(None if status == "reported" else status), headers={**NOINDEX, "Cache-Control": "no-store"})
+
+
+@app.post("/api/admin/wall/{pid}/{action}")
+def wall_admin_act(pid: str, action: str, x_admin_token: str = Header("")):
+    from . import wall
+    _admin(x_admin_token)
+    if action not in ("remove", "hide", "restore"):
+        raise HTTPException(404)
+    if not wall.moderate(pid, action):
+        raise HTTPException(404, {"code": "not_found", "message": "الإهداء غير موجود"})
+    return {"ok": True, "action": action}
 
 
 # -- recitation ---------------------------------------------------------------------------------
