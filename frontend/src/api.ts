@@ -105,7 +105,10 @@ export interface Dedication {
   id: string
   cursor: number
   created: number // unix seconds
+  /** the first name, or the handle (without its @) when `to_kind` is handle */
   to: string
+  to_kind: 'name' | 'handle'
+  to_platform: string | null
   from: string
   message: string
   kind: 'poem' | 'own'

@@ -1,3 +1,4 @@
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -34,28 +35,133 @@ def test_publish_list_and_open(data):
     d = out["dedication"]
     assert d["to"] == "سارة" and d["from"] == "أحمد" and d["painting"] == "p1" and d["voice"] is None
     assert len(d["id"]) == 11 and out["delete_token"]
-    for i in range(3):
-        post(to=f"ريم {i}")
+    assert d["to_kind"] == "name" and d["to_platform"] is None
+    for name in ("ريم", "هند", "نورة"):
+        post(to=name)
     page = wall.browse(limit=2)
-    assert [x["to"] for x in page["items"]] == ["ريم 2", "ريم 1"] and page["total"] == 4 and page["next"]
+    assert [x["to"] for x in page["items"]] == ["نورة", "هند"] and page["total"] == 4 and page["next"]
     rest = wall.browse(before=page["next"], limit=2)
-    assert [x["to"] for x in rest["items"]] == ["ريم 0", "سارة"] and rest["next"] is None
+    assert [x["to"] for x in rest["items"]] == ["ريم", "سارة"] and rest["next"] is None
     assert wall.get(d["id"])["verses"] == VERSES
     assert wall.get("nope") is None and wall.get("../../etc/x") is None
 
 
 def test_search_by_name_forgives_spelling(data):
     post(to="سَارَة")
-    post(to="أحمد العلي")
-    post(to="@Ra_neem")
+    post(to="أحمد")
+    post(to="@Ra_neem", to_kind="handle", to_platform="x")
     post(to="إبراهيم")
-    find = lambda q: [x["to"] for x in wall.browse(q)["items"]]  # noqa: E731
-    assert find("ساره") == find("سارة") == find(" سار ") == ["سَارَة"]
-    assert find("احمد") == find("أَحمد") == find("العلي احمد") == ["أحمد العلي"]
-    assert find("ابراهيم") == ["إبراهيم"]
-    assert find("@ra_neem") == find("RA") == find("neem") == ["@Ra_neem"]
-    assert find("زيد") == [] and wall.browse("زيد")["total"] == 0
-    assert wall.browse("احمد")["total"] == 1
+    post(to="عبد الله")
+    for find in (lambda q: [x["to"] for x in wall.browse(q)["items"]],                  # the plain ?q= of old links
+                 lambda q: [x["to"] for x in wall.browse(q, kind="name")["items"]]):
+        assert find("ساره") == find("سارة") == find(" سار ") == ["سَارَة"]
+        assert find("احمد") == find("أَحمد") == ["أحمد"]
+        assert find("ابراهيم") == ["إبراهيم"]
+        assert find("عبدالله") == find("عبد الله") == find("عبد") == ["عبد الله"]
+        assert find("زيد") == []
+    assert [x["to"] for x in wall.browse("@ra_neem")["items"]] == [x["to"] for x in wall.browse("neem RA")["items"]] == ["ra_neem"]
+    assert wall.browse("ra", kind="name")["items"] == []                               # a handle is not a name
+    assert wall.browse("زيد")["total"] == 0 and wall.browse("احمد", kind="name")["total"] == 1
+    assert wall.browse("", kind="name")["total"] == 4
+    for q in ("سارة أحمد", "sara99", "سارة!"):
+        with pytest.raises(wall.WallError):
+            wall.browse(q, kind="name")
+
+
+def test_one_first_name_and_no_full_names(data):
+    def refused(to):
+        with pytest.raises(wall.WallError) as e:
+            post(to=to)
+        return e.value.code
+
+    assert refused("سارة أحمد") == refused("Sara Ahmed") == refused("أحمد العلي") == "full_name"
+    assert refused("عبد الله محمد") == refused("محمد بن سلمان") == "full_name"
+    assert refused("عبد محمد") == "full_name"                                           # not a compound, a full name
+    assert refused("sara99") == refused("سارة_") == refused("@sara") == refused("سارة.") == "bad_name"
+    assert refused("ر" * (wall.NAME_MAX + 1)) == "name_long"
+    for name, key in [("عبد الله", "عبدالله"), ("عبدالله", "عبدالله"), ("عبد الرحمن", "عبدالرحمن"), ("نور الدين", "نورالدين"),
+                      ("نور الهدى", "نورالهدي"), ("ضيف الله", "ضيفالله"), ("Abdul Rahman", "abdulrahman"), ("  سَارَة ", "ساره"),
+                      ("Sara", "sara")]:
+        d = post(to=name)["dedication"]
+        assert d["to"] == name.strip() and d["to_kind"] == "name" and wall.first_name(name)[1] == key
+    assert [x["to"] for x in wall.browse("عبدالرحمن", kind="name")["items"]] == ["عبد الرحمن"]
+    assert [x["to"] for x in wall.browse("SAR", kind="name")["items"]] == ["Sara"]
+
+
+def test_handles_are_normalised_and_kept_per_platform(data):
+    def to(handle, platform="x"):
+        return post(to=handle, to_kind="handle", to_platform=platform)["dedication"]
+
+    def refused(handle, platform="x"):
+        with pytest.raises(wall.WallError) as e:
+            to(handle, platform)
+        return e.value.code
+
+    d = to("@Ra_Neem")
+    assert (d["to"], d["to_kind"], d["to_platform"]) == ("ra_neem", "handle", "x")
+    assert to("https://x.com/Ra_Neem?s=21")["to"] == to("twitter.com/ra_neem/")["to"] == to(" @ra_neem ")["to"] == "ra_neem"
+    assert to("https://www.instagram.com/some.one_1/", "instagram")["to"] == "some.one_1"
+    assert to("https://www.tiktok.com/@some.one?lang=ar", "tiktok")["to"] == "some.one"
+    assert to("https://www.snapchat.com/add/sara-99?share_id=x", "snapchat")["to"] == "sara-99"
+    assert to("t.me/Sara_Poems", "telegram")["to"] == "sara_poems"
+    assert to("ali.me", "instagram")["to"] == "ali.me"                                  # a handle with a dot is not a link
+
+    assert refused("ra_neem", "") == refused("ra_neem", "facebook") == "no_platform"
+    assert refused("") == refused("@") == "no_recipient"
+    assert refused("https://instagram.com/ra_neem") == "bad_handle"                     # a link from another network
+    for bad, platform in [("ra neem!", "x"), ("رنيم", "x"), ("a" * 16, "x"), ("some.one", "x"), ("ab", "snapchat"),
+                          ("9sara", "snapchat"), ("a" * 16, "snapchat"), ("a..b", "instagram"), (".sara", "instagram"),
+                          ("a" * 31, "instagram"), ("s", "tiktok"), ("sara.", "tiktok"), ("a" * 25, "tiktok"),
+                          ("sara", "telegram"), ("sara.poems", "telegram"), ("a" * 33, "telegram"), ("0551234567", "instagram"),
+                          ("x.com/", "x")]:
+        assert refused(bad, platform) in ("bad_handle", "no_recipient"), (bad, platform)
+    assert refused("fuck_you") == "abusive"
+
+    find = lambda q, p="x": [x["to"] for x in wall.browse(q, kind="handle", platform=p)["items"]]  # noqa: E731
+    assert find("ra_neem") == find("@RA_Neem") == find("https://x.com/ra_neem") == find("ra_") == ["ra_neem"] * 4
+    assert find("ra_neem", "instagram") == [] and find("some", "instagram") == ["some.one_1"]
+    assert find("neem") == []                                                           # from its beginning, not any word of it
+    assert wall.browse("", kind="handle", platform="telegram")["total"] == 1
+    with pytest.raises(wall.WallError) as e:
+        wall.browse("ra_neem", kind="handle")
+    assert e.value.code == "no_platform"
+    assert wall.browse("some", kind="name")["items"] == []
+
+
+def test_an_old_file_gains_the_columns_and_loses_nothing(data):
+    (data / "wall" / "voices").mkdir(parents=True)
+    con = sqlite3.connect(data / "wall" / "wall.db")
+    con.executescript("""
+        CREATE TABLE dedications(id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL UNIQUE, created INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'live', to_name TEXT NOT NULL, from_name TEXT NOT NULL DEFAULT '',
+          message TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', poet TEXT NOT NULL DEFAULT '',
+          verses TEXT NOT NULL, poem_id INTEGER, painting TEXT, seal TEXT NOT NULL DEFAULT '', recite INTEGER NOT NULL DEFAULT 1,
+          voice_type TEXT, voice_marks TEXT, voice_expires INTEGER, delete_hash TEXT NOT NULL, reports INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE words(word TEXT NOT NULL, ded INTEGER NOT NULL, PRIMARY KEY(word, ded)) WITHOUT ROWID;
+    """)
+    old = [("aaaaaaaaaa1", "سَارَة"), ("aaaaaaaaaa2", "أحمد العلي"), ("aaaaaaaaaa3", "@Ra_neem"), ("aaaaaaaaaa4", "عبد الله محمد")]
+    for i, (pid, name) in enumerate(old):
+        con.execute("INSERT INTO dedications(pid, created, to_name, message, kind, verses, delete_hash) VALUES(?,?,?,?,?,?,?)",
+                    (pid, 1700000000 + i, name, "كلمة", "own", "[]", wall._hash("tok" + pid)))
+        con.executemany("INSERT INTO words VALUES(?,?)", [(w, i + 1) for w in wall._tokens(name)])
+    con.commit()
+    con.close()
+    wall._ready.discard(str(data / "wall" / "wall.db"))
+
+    assert [(x["to"], x["to_kind"], x["to_platform"]) for x in wall.browse()["items"]] == [(n, "name", None) for _, n in reversed(old)]
+    find = lambda q, **k: [x["id"] for x in wall.browse(q, **k)["items"]]  # noqa: E731
+    assert find("ساره", kind="name") == ["aaaaaaaaaa1"] and find("احمد", kind="name") == ["aaaaaaaaaa2"]
+    assert find("عبدالله", kind="name") == ["aaaaaaaaaa4"] and find("العلي", kind="name") == []
+    assert find("العلي احمد") == ["aaaaaaaaaa2"] and find("@ra_neem") == ["aaaaaaaaaa3"]     # the plain search, as before
+    assert wall.get("aaaaaaaaaa2")["message"] == "كلمة"
+    new = post(to="ريم")["dedication"]["id"]
+    assert find("ريم", kind="name") == [new] and wall.browse()["total"] == 5
+    wall._ready.discard(str(data / "wall" / "wall.db"))                                 # a second start changes nothing
+    assert wall.browse()["total"] == 5 and find("احمد", kind="name") == ["aaaaaaaaaa2"]
+    assert wall.delete("aaaaaaaaaa2", "tokaaaaaaaaaa2") and wall.browse()["total"] == 4
+    con = sqlite3.connect(data / "wall" / "wall.db")
+    assert any(r[1] == "dedications_to" for r in con.execute("PRAGMA index_list(dedications)"))
+    con.close()
 
 
 def test_a_library_poem_is_read_from_the_library(data):
@@ -75,6 +181,8 @@ def test_validation(data):
     assert refused(to="س") == "bad_name"
     assert refused(to="ريم <script>") == "bad_name"
     assert refused(to="ر" * 41) == "name_long"
+    assert refused(to="زوروا example.com") == "bad_name"
+    assert refused(**{"from": "ر" * 41}) == "name_long"
     assert refused(verses=[], message="") == "empty"
     assert refused(message="كلمني على 0551234567") == "contact"
     assert refused(message="رقمي ٠٥٥ ١٢٣ ٤٥٦٧") == "contact"
@@ -170,8 +278,21 @@ def test_http_endpoints(data, monkeypatch):
     pid, token = r.json()["dedication"]["id"], r.json()["delete_token"]
     assert c.post("/api/wall", json={"to": "هند", "message": "www.spam.com"}).json()["detail"]["code"] == "contact"
     assert c.post("/api/wall", json={"message": "بلا اسم"}).status_code == 422
+    assert c.post("/api/wall", json={"to": "هند العلي", "message": "مرحبا"}).json()["detail"]["code"] == "full_name"
+    assert c.post("/api/wall", json={"to": "hind", "to_kind": "handle", "message": "مرحبا"}).json()["detail"]["code"] == "no_platform"
+    assert c.post("/api/wall", json={"to": "hind", "to_kind": "page", "message": "مرحبا"}).status_code == 422
+    h = c.post("/api/wall", json={"to": "https://instagram.com/Hind.1", "to_kind": "handle", "to_platform": "instagram", "message": "مرحبا"},
+               headers={"X-Real-IP": "10.0.0.3"}).json()["dedication"]
+    assert (h["to"], h["to_kind"], h["to_platform"]) == ("hind.1", "handle", "instagram")
     lst = c.get("/api/wall", params={"q": "هند"})
     assert lst.json()["items"][0]["id"] == pid and "noindex" in lst.headers["x-robots-tag"]
+    assert [x["id"] for x in c.get("/api/wall", params={"q": "هند", "kind": "name"}).json()["items"]] == [pid]
+    assert [x["id"] for x in c.get("/api/wall", params={"q": "@Hind.1", "kind": "handle", "platform": "instagram"}).json()["items"]] == [h["id"]]
+    assert c.get("/api/wall", params={"q": "hind.1", "kind": "handle", "platform": "x"}).json()["total"] == 0
+    assert c.get("/api/wall", params={"q": "هند العلي", "kind": "name"}).json()["detail"]["code"] == "full_name"
+    assert c.get("/api/wall", params={"q": "hind", "kind": "handle"}).json()["detail"]["code"] == "no_platform"
+    assert c.get("/api/wall", params={"q": "hind", "kind": "other"}).status_code == 422
+    assert wall.moderate(h["id"], "remove")
     assert c.get(f"/api/wall/{pid}").json()["kind"] == "own"
     assert c.put(f"/api/wall/{pid}/voice", content=WEBM, headers={"Content-Type": "audio/webm", "X-Delete-Token": "no"}).status_code == 404
     assert c.put(f"/api/wall/{pid}/voice", content=WEBM, headers={"Content-Type": "audio/webm", "X-Delete-Token": token}).status_code == 200

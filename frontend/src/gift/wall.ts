@@ -1,5 +1,6 @@
 import { ApiError, req, type Dedication, type Verse } from '../api'
 import { WALL } from '../router'
+import type { Platform, Search } from './recipient'
 
 /**
  * A public dedication: unlike a letter (which lives inside its own link), this one is sent to the
@@ -7,7 +8,10 @@ import { WALL } from '../router'
  * delete token, and the delete link carries it after "#", so it can be removed from anywhere.
  */
 export interface NewDedication {
+  /** a first name alone, or a handle on `to_platform` */
   to: string
+  to_kind: 'name' | 'handle'
+  to_platform?: Platform | ''
   from: string
   message: string
   kind: 'poem' | 'own'
@@ -48,8 +52,10 @@ export async function publishDedication(d: NewDedication, voice?: Blob | null): 
 }
 
 export const wall = {
-  list: (q = '', before?: number) =>
-    req<{ items: Dedication[]; next: number | null; total: number }>(`/api/wall?q=${encodeURIComponent(q)}${before ? `&before=${before}` : ''}`),
+  list: (s: Search | null, before?: number) =>
+    req<{ items: Dedication[]; next: number | null; total: number }>(
+      `/api/wall?${s ? `kind=${s.kind}&platform=${s.platform}&q=${encodeURIComponent(s.q)}` : ''}${before ? `&before=${before}` : ''}`,
+    ),
   get: (id: string) => req<Dedication>(`/api/wall/${id}`),
   report: (id: string) => req<{ reported: boolean }>(`/api/wall/${id}/report`, { method: 'POST' }),
   remove: async (id: string, token: string) => {

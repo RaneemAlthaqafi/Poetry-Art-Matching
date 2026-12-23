@@ -271,7 +271,9 @@ def _wall_error(e) -> HTTPException:
 
 
 class DedicationIn(BaseModel):
-    to: str = Field(max_length=200)
+    to: str = Field(max_length=200)                   # a first name alone, or a handle (then to_kind and to_platform)
+    to_kind: str = Field("name", pattern="^(name|handle)$")
+    to_platform: str = Field("", max_length=20)
     sender: str = Field("", max_length=200, alias="from")
     message: str = Field("", max_length=1000)
     kind: str = Field("poem", pattern="^(poem|own)$")
@@ -301,11 +303,17 @@ def wall_publish(body: DedicationIn, request: Request):
 
 
 @app.get("/api/wall")
-def wall_browse(q: str = Query("", max_length=60), before: int | None = Query(None, ge=1)):
+def wall_browse(q: str = Query("", max_length=200), before: int | None = Query(None, ge=1),
+                kind: str = Query("", pattern="^(name|handle)?$"), platform: str = Query("", max_length=20)):
+    """kind=name: by first name. kind=handle with platform: by handle. Neither: any word of the recipient."""
     from . import wall
     if not settings.wall:
         return JSONResponse({"items": [], "next": None, "total": 0}, headers=NOINDEX)
-    return JSONResponse(wall.browse(q, before), headers={**NOINDEX, "Cache-Control": "no-store"})
+    try:
+        found = wall.browse(q, before, kind=kind, platform=platform)
+    except wall.WallError as e:
+        raise _wall_error(e)
+    return JSONResponse(found, headers={**NOINDEX, "Cache-Control": "no-store"})
 
 
 @app.get("/api/wall/{pid}")

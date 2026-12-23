@@ -179,11 +179,14 @@ export function LetterView() {
  *  Shared by the private letter and by a public dedication's page. */
 export function LetterPaper({
   letter,
+  to,
   painting,
   lit,
   children,
 }: {
   letter: Pick<Letter, 'to' | 'from' | 'message' | 'title' | 'poet' | 'verses' | 'date' | 'seal'>
+  /** the recipient as it should be read, when it is more than the plain name of `letter.to` */
+  to?: React.ReactNode
   painting: Painting | null
   /** is this verse (and hemistich, -1 for a whole line) being heard now */
   lit: (verse: number, part: number) => boolean
@@ -199,7 +202,7 @@ export function LetterPaper({
       <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-[rgb(90_60_20/0.13)] shadow-[0_1px_0_rgb(255_250_235/0.5)]" />
 
       {letter.date && <p className="text-left font-poem text-sm opacity-70">{oldStyleDate(letter.date)}</p>}
-      <h1 className="mt-6 font-poem text-4xl">{letter.to ? `إلى ${letter.to}،` : 'إليك،'}</h1>
+      <h1 className="mt-6 font-poem text-4xl">{to ? <>إلى {to}،</> : letter.to ? `إلى ${letter.to}،` : 'إليك،'}</h1>
       {letter.message && <p className="mt-5 font-poem text-xl leading-10 whitespace-pre-line">{letter.message}</p>}
 
       {painting && (

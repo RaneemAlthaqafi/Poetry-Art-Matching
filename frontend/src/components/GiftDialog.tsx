@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
 import { api, parseVerses, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
 import { letterLink, sealLetter } from '../gift/letter'
+import { judge, NOBODY, type Recipient } from '../gift/recipient'
+import { RecipientField } from './Recipient'
 import { WaxSeal } from './LetterView'
 import { arabicDay, deleteVoice, forgetLink, uploadVoice, type StoredVoice } from '../gift/voice'
 import { canMakeVideo, formats, prepareVideo, renderGift, type Format, type GiftVideo, type Timed } from '../gift/video'
@@ -29,7 +31,7 @@ export function GiftDialog({
   voices,
   wall = false,
   publishFirst = false,
-  initialTo = '',
+  initialRecipient = NOBODY,
   initialText = '',
   onPublished,
   onClose,
@@ -44,13 +46,16 @@ export function GiftDialog({
   wall?: boolean
   /** opened from the dedications page: publishing is what the sender came for (still one explicit press) */
   publishFirst?: boolean
-  initialTo?: string
+  initialRecipient?: Recipient
   initialText?: string
   onPublished?: (p: Published) => void
   onClose: () => void
 }) {
   const own = !given
-  const [to, setTo] = useState(initialTo.slice(0, 40))
+  // to whom: free words in a private letter; in public a first name alone or a handle (the same
+  // name serves both, so moving between private and public keeps what was typed)
+  const [recipient, setRecipient] = useState<Recipient>(initialRecipient)
+  const to = recipient.name
   const [from, setFrom] = useState('')
   const [message, setMessage] = useState('')
   const [fx, setFx] = useState<Set<Ambience>>(new Set(['rain']))
@@ -216,11 +221,17 @@ export function GiftDialog({
 
         {/* 2. to whom */}
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <label className="text-xs text-paper-dim">
-            إلى
-            <input value={to} onChange={(e) => setTo(e.target.value.slice(0, 40))} placeholder="اسم من تهديه" className={`${input} mt-1`} />
-          </label>
-          <label className="text-xs text-paper-dim">
+          {pub && kind === 'letter' ? (
+            <div className="col-span-2">
+              <RecipientField label="إلى" value={recipient} onChange={setRecipient} />
+            </div>
+          ) : (
+            <label className="text-xs text-paper-dim">
+              إلى
+              <input value={to} onChange={(e) => setRecipient({ ...recipient, name: e.target.value.slice(0, 40) })} placeholder="اسم من تهديه" className={`${input} mt-1`} />
+            </label>
+          )}
+          <label className={`text-xs text-paper-dim ${pub && kind === 'letter' ? 'col-span-2' : ''}`}>
             من <span className="text-muted">(اختياري)</span>
             <input value={from} onChange={(e) => setFrom(e.target.value.slice(0, 40))} placeholder="اسمك" className={`${input} mt-1`} />
           </label>
@@ -349,6 +360,7 @@ export function GiftDialog({
             ids={ids}
             verses={verses}
             to={to}
+            recipient={recipient}
             from={from}
             message={message}
             fx={[...fx]}
@@ -392,6 +404,7 @@ function LetterPanel({
   ids,
   verses,
   to,
+  recipient,
   from,
   message,
   fx,
@@ -411,7 +424,10 @@ function LetterPanel({
   /** which of the poem's verses `verses` are, in the same order */
   ids: number[]
   verses: Poem['verses']
+  /** the private letter's recipient, as the sender wrote it */
   to: string
+  /** the public dedication's recipient: a first name alone, or a handle */
+  recipient: Recipient
   from: string
   message: string
   fx: Ambience[]
@@ -516,24 +532,27 @@ function LetterPanel({
   const [publishing, setPublishing] = useState(false)
   const [pubError, setPubError] = useState<string | null>(null)
   const [delCopied, setDelCopied] = useState(false)
-  const name = to.trim()
+  const whom = judge(recipient)
   const missing =
     !verses.length && !message.trim()
       ? own
         ? 'اكتب كلماتك أولاً.'
         : 'اكتب كلمة إهداء لتُنشر مع اللوحة.'
-      : [...name].length < 2
-        ? 'اكتب اسم من تهديه، فالإهداء يُعلَّق باسمه.'
-        : null
+      : whom.ok
+        ? null
+        : (whom.error ?? whom.todo ?? null)
   const withVoice = !!take && pubVoice
   const publish = async () => {
+    if (!whom.ok) return
     setPublishing(true)
     setPubError(null)
     try {
       const fromLibrary = poem.source === 'library' && typeof poem.id === 'number' && verses.length > 0
       const out = await publishDedication(
         {
-          to: name,
+          to: whom.to,
+          to_kind: whom.kind,
+          to_platform: whom.platform,
           from: from.trim(),
           message: message.trim(),
           kind: own ? 'own' : 'poem',
@@ -595,7 +614,7 @@ function LetterPanel({
       <p className={`text-xs leading-6 text-muted ${wall ? 'mt-2' : ''}`}>
         {pub ? (
           <>
-            يقرؤها كل زائر، وتظهر لمن يبحث عن اسم من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
+            يقرؤها كل زائر، وتظهر لمن يبحث عن {recipient.kind === 'handle' ? 'معرّف' : 'اسم'} من تهديه{from.trim() ? '، ومعها اسمك' : ''}. تحذفها متى شئت.
             {take && (
               <>
                 {' '}

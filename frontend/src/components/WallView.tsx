@@ -1,11 +1,13 @@
-import { ArrowRight, BookOpen, Check, Copy, Flag, Loader2, Pause, PenLine, Play, Search, Trash2, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, Copy, Flag, Loader2, Pause, PenLine, Play, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, preloadPainting, SIZES, type Dedication, type Painting, type Status } from '../api'
 import { ago, dedicationLink, dedicationPath, hasReported, markReported, tokenFor, voiceUrl, wall } from '../gift/wall'
+import { judge, recipientFromLink, searchOf, searchPath } from '../gift/recipient'
 import { arabicDay } from '../gift/voice'
 import { Link, navigate, usePath, WALL } from '../router'
 import { useRecitation } from '../useRecitation'
 import { LetterPaper, PARCHMENT } from './LetterView'
+import { RecipientField, RecipientName } from './Recipient'
 import { Wordmark } from './Logo'
 
 const GiftDialog = lazy(() => import('./GiftDialog').then((m) => ({ default: m.GiftDialog })))
@@ -22,8 +24,12 @@ export function WallView() {
 // ------------------------------------------------------------------------------------------------
 function Wall() {
   const path = usePath()
-  const q = new URLSearchParams(path.split('#')[0].split('?')[1] ?? '').get('q')?.trim() ?? ''
-  const [text, setText] = useState(q)
+  // what the link asks for: a first name (?q=) or a handle on a network (?k=handle&p=x&q=)
+  const asked = recipientFromLink(path.split('#')[0].split('?')[1] ?? '')
+  const found = searchOf(asked)
+  const key = found ? `${found.kind} ${found.platform} ${found.q}` : ''
+  const [who, setWho] = useState(asked)
+  const wanted = searchPath(searchOf(who))
   const [items, setItems] = useState<Dedication[] | null>(null)
   const [next, setNext] = useState<number | null>(null)
   const [total, setTotal] = useState(0)
@@ -40,14 +46,11 @@ function Wall() {
     }
   }, [])
 
-  // the name is the address: typing it moves to /ihdaat?q=name, a link that can be sent to its owner
+  // the name or handle is the address: typing it moves to its own link, one that can be sent to its owner
   useEffect(() => {
-    const t = setTimeout(() => {
-      const name = text.trim()
-      if (name !== q) navigate(name ? `${WALL}?q=${encodeURIComponent(name)}` : WALL, true)
-    }, 300)
+    const t = setTimeout(() => navigate(wanted, true), 300)
     return () => clearTimeout(t)
-  }, [text, q])
+  }, [wanted])
 
   const ticket = useRef(0)
   useEffect(() => {
@@ -55,7 +58,7 @@ function Wall() {
     setBusy(true)
     setError(null)
     wall
-      .list(q)
+      .list(found)
       .then((r) => {
         if (mine !== ticket.current) return
         setItems(r.items)
@@ -64,14 +67,14 @@ function Wall() {
       })
       .catch((e) => mine === ticket.current && setError(e instanceof Error ? e.message : 'تعذّر تحميل الإهداءات'))
       .finally(() => mine === ticket.current && setBusy(false))
-  }, [q])
+  }, [key])
 
   const more = () => {
     if (busy || !next) return
     const mine = ticket.current
     setBusy(true)
     wall
-      .list(q, next)
+      .list(found, next)
       .then((r) => {
         if (mine !== ticket.current) return
         setItems((old) => [...(old ?? []), ...r.items])
@@ -94,6 +97,7 @@ function Wall() {
 
   const closed = status?.wall === false
   const count = total.toLocaleString('ar-EG')
+  const whom = found && <RecipientName to={found.q} kind={found.kind} platform={found.platform} />
 
   return (
     <div className="mx-auto min-h-dvh max-w-6xl">
@@ -120,7 +124,9 @@ function Wall() {
 
       <main className="px-safe pb-32 lg:px-5 lg:pb-16">
         <h1 className="pt-6 font-poem text-4xl text-paper lg:pt-2 lg:text-5xl">الإهداءات</h1>
-        <p className="mt-2 max-w-xl text-sm leading-7 text-paper-dim">أبياتٌ أهداها أصحابها وعلّقوها هنا ليقرأها الجميع. ابحث عن اسمك، فلعلّ أحداً أهداك.</p>
+        <p className="mt-2 max-w-xl text-sm leading-7 text-paper-dim">
+          أبياتٌ أهداها أصحابها وعلّقوها هنا ليقرأها الجميع. ابحث باسمك الأول أو بمعرّفك، فلعلّ أحداً أهداك.
+        </p>
 
         <form
           role="search"
@@ -128,31 +134,14 @@ function Wall() {
             e.preventDefault()
             ;(document.activeElement as HTMLElement | null)?.blur()
           }}
-          className="mt-5 flex max-w-xl items-center gap-2 rounded-full border border-line bg-ink-2 px-4 focus-within:border-gold/60"
+          className="mt-4 max-w-xl"
         >
-          <Search size={17} className="shrink-0 text-muted" />
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value.slice(0, 40))}
-            placeholder="اكتب اسماً أو معرّفاً…"
-            aria-label="ابحث في الإهداءات باسم من أُهديت إليه"
-            enterKeyHint="search"
-            className="h-12 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted"
-          />
-          {busy && items ? (
-            <Loader2 size={16} className="shrink-0 animate-spin text-gold" />
-          ) : (
-            text && (
-              <button type="button" onClick={() => setText('')} className="-me-2 grid size-11 shrink-0 place-items-center text-muted hover:text-paper" aria-label="مسح البحث">
-                <X size={16} />
-              </button>
-            )
-          )}
+          <RecipientField variant="search" value={who} onChange={setWho} busy={busy && !!items && !!found} />
         </form>
 
-        {q && items && total > 0 && (
+        {found && items && total > 0 && (
           <p className="mt-4 text-sm text-paper-dim">
-            {total === 1 ? 'إهداء واحد' : total === 2 ? 'إهداءان' : `${count} ${total <= 10 ? 'إهداءات' : 'إهداءً'}`} إلى «{q}»
+            {total === 1 ? 'إهداء واحد' : total === 2 ? 'إهداءان' : `${count} ${total <= 10 ? 'إهداءات' : 'إهداءً'}`} إلى «{whom}»
           </p>
         )}
 
@@ -166,13 +155,15 @@ function Wall() {
           <div className="mx-auto mt-14 max-w-sm text-center">
             {closed ? (
               <p className="font-poem text-2xl leading-relaxed text-paper">الإهداءات العامة متوقفة الآن.</p>
-            ) : q ? (
+            ) : found ? (
               <>
-                <p className="font-poem text-2xl leading-relaxed text-paper">لم يُهدَ «{q}» شيءٌ بعد.</p>
+                <p className="font-poem text-2xl leading-relaxed text-paper">لم يُهدَ «{whom}» شيءٌ بعد.</p>
                 <p className="mt-2 text-sm leading-7 text-muted">كن أول من يهديه أبياتاً، ثم أرسل له رابط هذه الصفحة.</p>
-                <button onClick={() => setCompose(true)} className="btn-gold mt-5">
-                  <PenLine size={16} /> اكتب إهداءً إلى {q}
-                </button>
+                {!closed && (
+                  <button onClick={() => setCompose(true)} className="btn-gold mt-5">
+                    <PenLine size={16} /> اكتب أول إهداء
+                  </button>
+                )}
               </>
             ) : (
               <>
@@ -227,7 +218,7 @@ function Wall() {
             voices={status?.voices ?? null}
             wall
             publishFirst
-            initialTo={q}
+            initialRecipient={judge(who).ok ? who : undefined}
             onPublished={(p) => {
               // straight to what they hung, as everyone will see it (the delete button waits there)
               setCompose(false)
@@ -265,7 +256,7 @@ function Card({ d }: { d: Dedication }) {
       <div className="p-4">
         <h2 className={`font-poem text-2xl leading-snug ${art ? 'text-gold' : ''}`}>
           <Link to={dedicationPath(d.id)} className="after:absolute after:inset-0">
-            إلى {d.to}
+            إلى <RecipientName to={d.to} kind={d.to_kind} platform={d.to_platform} />
           </Link>
         </h2>
         <div className={`mt-2 font-poem text-lg leading-9 ${art ? 'text-paper' : ''}`}>
@@ -326,7 +317,7 @@ function DedicationPage({ id }: { id: string }) {
       .get(id)
       .then((x) => {
         setD(x)
-        document.title = `إهداء إلى ${x.to} · مُعلَّقة`
+        document.title = `إهداء إلى ${x.to_kind === 'handle' ? '@' : ''}${x.to} · مُعلَّقة`
         if (x.painting)
           api
             .painting(x.painting)
@@ -378,6 +369,7 @@ function DedicationPage({ id }: { id: string }) {
       <main className="mx-auto max-w-2xl px-4 pt-4 pb-16 sm:pt-8">
         <LetterPaper
           letter={{ to: d.to, from: d.from, message: d.message, title: d.title, poet: d.poet, verses: d.verses, date: new Date(d.created * 1000).toISOString().slice(0, 10), seal: d.seal || undefined }}
+          to={d.to_kind === 'handle' ? <RecipientName to={d.to} kind="handle" platform={d.to_platform} /> : undefined}
           painting={painting}
           lit={lit}
         />
