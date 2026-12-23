@@ -207,7 +207,9 @@ JUDGE_SYSTEM = """أنت ناقد خبير بالشعر العربي وبالف�
 
 class Judge:
     def __init__(self, model: str, path: Path):
-        self.model, self.path = model, path
+        # named with its provider ("google/gemini-3.1-flash-lite") on an aggregator: judgments are kept
+        # under the bare name, so the same judge on another endpoint shares one cache
+        self.call_as, self.model, self.path = model, model.split("/")[-1], path
         self.lock = threading.Lock()
         self.cache: dict[tuple, dict] = {}
         if path.exists():
@@ -223,7 +225,7 @@ class Judge:
         content = [{"type": "text", "text": f"القصيدة:\n{poem['text']}\n\nاللوحة: «{p['title']}» — {p['artist']}"},
                    {"type": "image_url", "image_url": {"url": _data_url(p.get("thumb") or p["image"])}}]
         try:
-            ans = call_json(self.model, [{"role": "system", "content": JUDGE_SYSTEM},
+            ans = call_json(self.call_as, [{"role": "system", "content": JUDGE_SYSTEM},
                                          {"role": "user", "content": content}], 4000)
             d = {k: float(ans[k]) for k in ("imagery", "mood", "theme", "overall")}
         except Exception as e:  # noqa: BLE001 - left unjudged; a rerun tries again

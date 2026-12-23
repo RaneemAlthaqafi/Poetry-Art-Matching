@@ -231,8 +231,9 @@ def main():
         or _UNDRESSED.search(p["reading"].get("scene_en") or "") or _UNDRESSED.search(p["reading"].get("scene_ar") or ""))]
     out = {p["id"] for p in unread + hidden}
     if more:
-        log.info("museum works: %d indexed, %d not read yet, %d left out (not family friendly or religious scene)",
-                 len(more) - len(out), len(unread), len(hidden))
+        log.info("museum works: %d indexed, %d not read yet, %d read and left out (the site would hide them, or a leaf of writing)",
+                 sum(p["id"] in more_ids for p in paintings) - len(out), len(more) - len(more_ids & set(readings)),
+                 len(hidden))
     paintings = [p for p in paintings if p["id"] not in out]
     if args.embed_part:
         k, n = map(int, args.embed_part.split("/"))

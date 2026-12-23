@@ -61,7 +61,7 @@ _SACRED = re.compile(
     r"daruma|bodhidharma|rakan|nirvana|monastery|temple banner|ravana|jatayu|lakshmana|sugriva|arjuna|"
     r"pandavas?|kauravas?|bhima|draupadi|yudhishthira|razm-?nama|harivamsa|bhagavad|shrine|worshipp?\w*|puja|"
     r"hindus?|zeus|jupiter|juno|minerva|mars and|hercules|sacrifice of|saviou?r|adam|eve|noah|moses|abraham|"
-    r"solomon|apollo|venus|diana|bacchus|ceres|aurora|cupid|muses?|abel|cain|persephone|ancient of days|mordecai|esther|vertumnus|pomona)\b", re.I)
+    r"solomon|apollo|venus|diana|bacchus|ceres|aurora|cupid|muses?|abel|cain|persephone|ancient of days|mordecai|esther|vertumnus|pomona|hamza|hamzanama|joan of arc|kabir|vamana)\b", re.I)
 
 
 # the courts and cities whose miniatures are secular: lovers, gardens, hunts, feasts, night scenes
