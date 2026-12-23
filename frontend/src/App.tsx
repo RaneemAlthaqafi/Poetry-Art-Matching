@@ -34,6 +34,8 @@ export default function App({ active = true }: { active?: boolean }) {
   // a dedication of the visitor's own words, with no poem chosen and no painting (from «قصيدتك»)
   const [ownGift, setOwnGift] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
+  // phone: the gift asks for the reader's own voice first, and the recorder opens
+  const [recordSignal, setRecordSignal] = useState(0)
   const rec = useRecitation(poem?.verses ?? null)
   // recite mode: the site's recitation, or the reader's own voice (chosen verses, own rhythm)
   const [mode, setMode] = useState<'listen' | 'record' | 'original'>('listen')
@@ -72,6 +74,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const pick = (p: Poem) => {
     setPoem(p)
     if (mode === 'original' && !p.recordings?.length) setMode('listen')
+    // phone: a recording belongs to the poem it was read from
+    if (!desktop && mode === 'record') changeMode('listen')
     setPickerOpen(false)
     setResult(null)
     setPainting(null)
@@ -109,7 +113,7 @@ export default function App({ active = true }: { active?: boolean }) {
     }
   }
 
-  const poemView = poem && (
+  const poemView = poem && desktop && (
     <PoemView
       poem={poem}
       rec={rec}
@@ -119,7 +123,6 @@ export default function App({ active = true }: { active?: boolean }) {
       selected={selected}
       onSelect={setSelected}
       onGift={painting || withheld ? () => setGift(true) : undefined}
-      mobile={!desktop}
     />
   )
 
@@ -138,6 +141,15 @@ export default function App({ active = true }: { active?: boolean }) {
           speed={rec.speed}
           voices={status?.voices ?? null}
           wall={status?.wall !== false}
+          onRecord={
+            desktop
+              ? undefined
+              : () => {
+                  setGift(false)
+                  setImmersive(false)
+                  setRecordSignal((n) => n + 1)
+                }
+          }
           onClose={() => setGift(false)}
         />
       )}
@@ -169,10 +181,14 @@ export default function App({ active = true }: { active?: boolean }) {
           matching={matching}
           error={error}
           player={player}
-          progress={player.kind === 'site' ? rec.progress : 0}
-          canPlay={mode !== 'original'}
-          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} />}
-          poemView={poemView}
+          rec={rec}
+          voice={voice}
+          mode={mode}
+          onMode={changeMode}
+          selected={selected}
+          onSelectVerses={setSelected}
+          recordSignal={recordSignal}
+          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} mobile />}
           loading={<MatchingStages paintings={status?.index?.paintings} />}
           footer={<Footer />}
           wall={status?.wall !== false}

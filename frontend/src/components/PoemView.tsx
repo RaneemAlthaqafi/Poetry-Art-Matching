@@ -16,7 +16,6 @@ export function PoemView({
   selected,
   onSelect: setSelected,
   onGift,
-  mobile = false,
 }: {
   poem: Poem
   rec: Rec
@@ -26,18 +25,16 @@ export function PoemView({
   selected: Set<number>
   onSelect: (s: Set<number>) => void
   onGift?: () => void
-  /** phone: no panel (the view is the screen), the play button lives in the bottom bar */
-  mobile?: boolean
 }) {
-  const px = mobile ? 'px-1' : 'px-6'
+  const px = 'px-6'
   const twoCol = poem.layout === 'hemistichs'
   const count = selected.size
 
   const recordings = poem.recordings ?? []
   const tabs = [
-    ['listen', mobile ? 'الإلقاء' : 'استمع للإلقاء', Volume2],
-    ['record', mobile ? 'بصوتك' : 'ألقِها بصوتك', Mic],
-    ...(recordings.length ? [['original', mobile ? 'الأرشيف' : 'من الأرشيف', Music] as const] : []),
+    ['listen', 'استمع للإلقاء', Volume2],
+    ['record', 'ألقِها بصوتك', Mic],
+    ...(recordings.length ? [['original', 'من الأرشيف', Music] as const] : []),
   ] as const
 
   const canSelect = mode === 'record' && (voice.state === 'idle' || voice.state === 'error')
@@ -56,9 +53,9 @@ export function PoemView({
   }
 
   return (
-    <article className={mobile ? '' : 'panel overflow-hidden'}>
-      <header className={`border-b border-line/60 ${px} ${mobile ? 'pt-3 pb-4' : 'pt-5 pb-4'}`}>
-        <h2 className={`font-poem leading-snug text-paper ${mobile ? 'text-[1.75rem]' : 'text-3xl'}`}>{poem.title}</h2>
+    <article className="panel overflow-hidden">
+      <header className={`border-b border-line/60 ${px} pt-5 pb-4`}>
+        <h2 className="font-poem text-3xl leading-snug text-paper">{poem.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-paper-dim">
           {poem.poet && <span className="text-gold">{poem.poet}</span>}
           {poem.era && <span className="chip">{poem.era}</span>}
@@ -70,7 +67,7 @@ export function PoemView({
       <div
         role="tablist"
         aria-label="الإلقاء"
-        className={mobile ? 'mt-4 flex gap-1 rounded-full bg-ink p-1' : 'flex gap-1 border-b border-line/60 bg-ink/40 px-6 pt-3'}
+        className="flex gap-1 border-b border-line/60 bg-ink/40 px-6 pt-3"
       >
         {tabs.map(([m, label, Icon]) => (
           <button
@@ -78,9 +75,9 @@ export function PoemView({
             role="tab"
             aria-selected={mode === m}
             onClick={() => setMode(m)}
-            className={`flex items-center gap-1.5 whitespace-nowrap text-sm transition ${
-              mobile ? 'h-10 flex-1 justify-center rounded-full' : 'rounded-t-lg px-3 py-2'
-            } ${mode === m ? (mobile ? 'bg-ink-3 text-paper' : 'bg-ink-2 text-paper') : 'text-muted hover:text-paper-dim'}`}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-t-lg px-3 py-2 text-sm transition ${
+              mode === m ? 'bg-ink-2 text-paper' : 'text-muted hover:text-paper-dim'
+            }`}
           >
             <Icon size={14} className={mode === m ? 'text-gold' : ''} /> {label}
           </button>
@@ -92,10 +89,10 @@ export function PoemView({
       ) : mode === 'record' ? (
         <RecordBar voice={voice} count={count} total={poem.verses.length} onGift={onGift} px={px} />
       ) : (
-        <RecitationBar rec={rec} px={px} hidePlay={mobile} />
+        <RecitationBar rec={rec} px={px} />
       )}
 
-      <div className={mobile ? 'py-4' : 'scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5'}>
+      <div className="scrollbar-thin max-h-[52vh] overflow-y-auto px-6 py-5">
         {poem.verses.map((v, vi) => (
           <div
             key={vi}
@@ -140,14 +137,14 @@ export function PoemView({
 
 /** The poem in a real voice. Only a thumbnail until the reader presses play, so YouTube's player
  *  (and its cookies) never load for anyone who does not ask for it. */
-function OriginalBar({ recordings, px = 'px-6' }: { recordings: Recording[]; px?: string }) {
+export function OriginalBar({ recordings, px = 'px-6', bare = false }: { recordings: Recording[]; px?: string; bare?: boolean }) {
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
   const r = recordings[Math.min(i, recordings.length - 1)]
   const who = (x: Recording) => ({ poet: `بصوت ${x.performer}`, sung: `غناء ${x.performer}`, recited: `إلقاء ${x.performer}` })[x.kind]
   const src = `https://www.youtube-nocookie.com/embed/${r.video}?autoplay=1&rel=0&start=${r.start ?? 0}`
   return (
-    <div className={`border-b border-line/60 ${px} py-3`}>
+    <div className={bare ? '' : `border-b border-line/60 ${px} py-3`}>
       {recordings.length > 1 && (
         <div className="mb-3 flex flex-wrap gap-2">
           {recordings.map((x, k) => (
@@ -209,11 +206,10 @@ function OriginalBar({ recordings, px = 'px-6' }: { recordings: Recording[]; px?
 
 const roundBtn = 'grid size-11 lg:size-10 shrink-0 place-items-center rounded-full transition disabled:opacity-50'
 
-export function RecitationBar({ rec, px = 'px-6', hidePlay = false }: { rec: Rec; px?: string; hidePlay?: boolean }) {
+export function RecitationBar({ rec, px = 'px-6' }: { rec: Rec; px?: string }) {
   const playing = rec.state === 'playing'
   return (
     <div className={`flex items-center gap-3 border-b border-line/60 ${px} py-3`}>
-      {!hidePlay && (
       <button
         onClick={rec.toggle}
         disabled={rec.state === 'loading'}
@@ -222,10 +218,9 @@ export function RecitationBar({ rec, px = 'px-6', hidePlay = false }: { rec: Rec
       >
         {rec.state === 'loading' ? <Loader2 size={18} className="animate-spin" /> : playing ? <Pause size={18} /> : <Play size={18} className="translate-x-px" />}
       </button>
-      )}
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm text-paper-dim">
-          {rec.state === 'loading' ? 'يُولَّد الإلقاء…' : rec.state === 'error' ? rec.error : hidePlay ? (playing ? 'يُلقى الآن' : 'استمع من زر التشغيل في الأسفل') : 'إلقاء صوتي'}
+          {rec.state === 'loading' ? 'يُولَّد الإلقاء…' : rec.state === 'error' ? rec.error : 'إلقاء صوتي'}
         </div>
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/60">
           <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${rec.progress * 100}%` }} />
