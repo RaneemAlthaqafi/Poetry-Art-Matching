@@ -52,7 +52,7 @@ INDEX_FIELDS = ("id", "source", "title", "title_ar", "artist", "artist_ar", "dat
 # gods, cherubs and the ring were undressed on the contact sheets more often than not
 _UNDRESSED = re.compile(r"\b(nudes?|naked|semi-nude|half-naked|bare[- ]breasted|unclothed|undressed|nudity|"
                         r"cherubs?|putti|putto|cupids?|goddess(?:es)?|nymphs?|satyrs?|boxers?|wrestlers?|"
-                        r"bacchan\w+|mythological)\b|"
+                        r"bacchan\w+|mythological|deity|deities|gods?|saviou?r|blue-skinned)\b|"
                         r"عاري|عارية|عراة|العري|عُري|شبه عار", re.I)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
