@@ -148,7 +148,7 @@ export function MobileShell({
   if (!poem)
     return (
       <div className="px-safe pt-safe min-h-dvh pb-safe">
-        <header className="pt-6 pb-5">
+        <header className="pt-6 pb-5 short:pt-3 short:pb-3">
           <div className="flex items-start justify-between gap-3">
             <h1 className="text-gold">
               <Wordmark height={56} animated />
@@ -161,7 +161,7 @@ export function MobileShell({
           </div>
           <p className="mt-2 truncate text-xs text-muted">{TAGLINE}</p>
         </header>
-        <p className="mb-4 font-poem text-2xl leading-10 text-paper">اختر قصيدة، ونعلّق لها لوحتها.</p>
+        <p className="mb-4 font-poem text-2xl leading-10 text-paper short:mb-2">اختر قصيدة، ونعلّق لها لوحتها.</p>
         {picker(false)}
         <div className="mt-12">{footer}</div>
       </div>

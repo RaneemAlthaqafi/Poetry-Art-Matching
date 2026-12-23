@@ -1,5 +1,5 @@
 import { BookOpen, ChevronLeft, ChevronRight, Dices, Feather, Gift, Image, Loader2, PenLine, Search, X } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, parseVerses, type Poem, type PoemSummary, type Poet } from '../api'
 
 type Tab = 'diwan' | 'samples' | 'write'
@@ -22,10 +22,17 @@ export function PoemPicker({
 }) {
   const [tab, setTab] = useState<Tab>(library ? 'diwan' : 'samples')
   useEffect(() => setTab(library ? 'diwan' : 'samples'), [library])
+  // the visitor's own words live here, so they survive a look at the other tabs, and a search that
+  // found nothing can hand over what was typed
+  const [own, setOwn] = useState('')
+  const write = (text: string) => {
+    setOwn(text)
+    setTab('write')
+  }
 
   const tabs: { id: Tab; label: string; icon: typeof Search }[] = [
     { id: 'diwan', label: 'المكتبة', icon: BookOpen },
-    { id: 'samples', label: 'مختارات', icon: Feather },
+    { id: 'samples', label: 'بأصواتهم', icon: Feather },
     { id: 'write', label: 'قصيدتك', icon: PenLine },
   ]
 
@@ -42,16 +49,17 @@ export function PoemPicker({
             enabled
             mobile
             onPick={onPick}
+            onWrite={write}
             more={
-              <div className="mt-5 divide-y divide-line/40 border-t border-line/40">
-                <Way icon={<Feather size={18} />} title="قصائد مختارة" hint="مغنّاة، أو بأصوات شعرائها" onClick={() => setTab('samples')} />
+              <div className="mt-5 divide-y divide-line/40 border-t border-line/40 short:mt-3">
+                <Way icon={<Feather size={18} />} title="اسمعها بأصواتهم" hint="أم كلثوم، محمود درويش، نزار قباني، وغيرهم" onClick={() => setTab('samples')} />
                 <Way icon={<PenLine size={18} />} title="اكتب قصيدتك أو كلماتك" hint="نعلّق لها لوحة، أو تهديها كما هي" onClick={() => setTab('write')} />
               </div>
             }
           />
         )}
         {tab === 'samples' && <SamplesTab onPick={onPick} />}
-        {tab === 'write' && <WriteTab onPick={onPick} onDedicate={onDedicate} />}
+        {tab === 'write' && <WriteTab text={own} onText={setOwn} onPick={onPick} onDedicate={onDedicate} mobile />}
       </div>
     )
 
@@ -73,16 +81,16 @@ export function PoemPicker({
           </button>
         ))}
       </div>
-      {tab === 'diwan' && <DiwanTab enabled={library} onPick={onPick} />}
+      {tab === 'diwan' && <DiwanTab enabled={library} onPick={onPick} onWrite={write} />}
       {tab === 'samples' && <SamplesTab onPick={onPick} />}
-      {tab === 'write' && <WriteTab onPick={onPick} onDedicate={onDedicate} />}
+      {tab === 'write' && <WriteTab text={own} onText={setOwn} onPick={onPick} onDedicate={onDedicate} />}
     </div>
   )
 }
 
 function Way({ icon, title, hint, onClick }: { icon: ReactNode; title: string; hint: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex min-h-16 w-full items-center gap-3 py-2 text-start active:bg-ink-3">
+    <button onClick={onClick} className="flex min-h-16 w-full items-center gap-3 py-2 text-start active:bg-ink-3 short:min-h-14 short:py-1.5">
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink-3 text-gold">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[0.95rem] text-paper">{title}</span>
@@ -95,7 +103,20 @@ function Way({ icon, title, hint, onClick }: { icon: ReactNode; title: string; h
 
 const STARTERS = ['قفا نبك', 'الخيل والليل', 'أضحى التنائي', 'أراك عصي الدمع', 'إذا الشعب يوما أراد الحياة', 'على هذه الأرض', 'قارئة الفنجان', 'يا دجلة الخير']
 
-function DiwanTab({ enabled, onPick, mobile = false, more }: { enabled: boolean; onPick: (p: Poem) => void; mobile?: boolean; more?: ReactNode }) {
+function DiwanTab({
+  enabled,
+  onPick,
+  onWrite,
+  mobile = false,
+  more,
+}: {
+  enabled: boolean
+  onPick: (p: Poem) => void
+  /** nothing found: what was typed may be the visitor's own words */
+  onWrite?: (text: string) => void
+  mobile?: boolean
+  more?: ReactNode
+}) {
   const [q, setQ] = useState('')
   const [where, setWhere] = useState<'all' | 'titles' | 'verses'>('all')
   const [results, setResults] = useState<PoemSummary[] | null>(null)
@@ -273,7 +294,7 @@ function DiwanTab({ enabled, onPick, mobile = false, more }: { enabled: boolean;
             ))}
           </div>
           {mobile && (
-            <div className="mt-5 flex items-center gap-1">
+            <div className="mt-5 flex items-center gap-1 short:mt-3">
               <button
                 className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line text-[0.95rem] text-paper active:border-gold/60 disabled:opacity-50"
                 disabled={!!busy}
@@ -313,7 +334,16 @@ function DiwanTab({ enabled, onPick, mobile = false, more }: { enabled: boolean;
       {poet && <p className="text-xs text-muted">قصائد {poet.name}</p>}
       {results && (
         <ul ref={list} onKeyDown={walk} className="scrollbar-thin space-y-1 lg:max-h-80 lg:overflow-y-auto lg:pe-1">
-          {results.length === 0 && <li className="py-6 text-center text-sm text-muted">لا نتائج</li>}
+          {results.length === 0 && (
+            <li className="py-6 text-center text-sm text-muted">
+              <p>لا نتائج في المكتبة</p>
+              {onWrite && poets.length === 0 && (
+                <button onClick={() => onWrite(q.trim())} className="btn-ghost mt-3 min-h-11">
+                  <PenLine size={15} className="text-gold" /> هذه كلماتك؟ علّق لها لوحة
+                </button>
+              )}
+            </li>
+          )}
           {results.map((r) => (
             <li key={r.id}>
               <button
@@ -333,6 +363,14 @@ function DiwanTab({ enabled, onPick, mobile = false, more }: { enabled: boolean;
               </button>
             </li>
           ))}
+          {/* a sentence that found only a stray poem or two is likely the visitor's own */}
+          {onWrite && !poet && results.length > 0 && results.length <= 3 && q.trim().split(/\s+/).length >= 3 && (
+            <li className="pt-3 pb-1 text-center">
+              <button onClick={() => onWrite(q.trim())} className="btn-ghost min-h-11">
+                <PenLine size={15} className="text-gold" /> أم هذه كلماتك أنت؟ علّق لها لوحة
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -402,15 +440,36 @@ function SamplesTab({ onPick }: { onPick: (p: Poem) => void }) {
   )
 }
 
-function WriteTab({ onPick, onDedicate }: { onPick: (p: Poem) => void; onDedicate?: (text: string) => void }) {
-  const [text, setText] = useState('')
+function WriteTab({
+  text,
+  onText,
+  onPick,
+  onDedicate,
+  mobile = false,
+}: {
+  text: string
+  onText: (t: string) => void
+  onPick: (p: Poem) => void
+  onDedicate?: (text: string) => void
+  mobile?: boolean
+}) {
   const verses = parseVerses(text)
+  // ready to type on arrival, the caret after whatever was brought along (a layout effect: on a
+  // phone the keyboard only rises while the tap that led here is still being handled)
+  const box = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [])
   return (
     <div className="space-y-3">
       <textarea
+        ref={box}
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={7}
+        onChange={(e) => onText(e.target.value)}
+        rows={mobile ? 5 : 7}
         placeholder={'قصيدتك أو كلماتك: كل بيت في سطر، وبين الشطرين ... \nمثال:\nأضحى التنائي بديلاً من تدانينا ... وناب عن طيب لقيانا تجافينا'}
         className="scrollbar-thin w-full resize-none rounded-xl border border-line bg-ink p-3 font-poem text-lg leading-9 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:border-gold/60"
       />

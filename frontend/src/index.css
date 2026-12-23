@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* a short screen (a small phone inside a chat app's browser): the first screen draws itself closer */
+@custom-variant short (@media (max-height: 600px));
+
 @theme {
   --color-ink: #12100d;
   --color-ink-2: #1b1814;
