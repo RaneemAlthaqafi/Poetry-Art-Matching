@@ -2,8 +2,8 @@ import { ApiError } from '../api'
 
 /**
  * The sender's voice inside a letter, without the site ever hearing it: the recording is encrypted
- * here (AES-GCM, 256-bit key) and only the ciphertext is uploaded. The key goes in the letter link
- * after "#", which browsers never send to a server, so only someone holding the link can listen.
+ * here (AES-GCM, 256-bit key) and only the ciphertext is uploaded. The key goes inside the letter,
+ * which only someone holding its link can read (see letter.ts), so only they can listen.
  * The server deletes the ciphertext when its time is up, or at once with the sender's delete link.
  */
 const b64 = (bytes: Uint8Array) => {

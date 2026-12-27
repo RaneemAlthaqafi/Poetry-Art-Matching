@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
 import { api, parseVerses, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
-import { letterLink, sealLetter } from '../gift/letter'
+import { LetterDraft, sealLetter, type Letter } from '../gift/letter'
 import { judge, NOBODY, type Recipient } from '../gift/recipient'
 import { GiftPreview } from './GiftPreview'
 import { RecipientField, RecipientName } from './Recipient'
@@ -634,15 +634,23 @@ function LetterPanel({
   }
   const [copied, setCopied] = useState(false)
 
-  // the link is rebuilt whenever the letter changes, so what is sent is what is shown
+  const draft = useRef<LetterDraft>(null)
+  draft.current ??= new LetterDraft()
+  useEffect(() => () => draft.current?.drop(), [])
+  // from here on this link may be with someone: a later change makes another
+  const sent = () => {
+    if (link) draft.current?.sent()
+  }
+
+  // the link is made again whenever the letter changes (after a pause in typing), so what is sent is
+  // what is shown; a public dedication needs none
+  const first = useRef(true)
   useEffect(() => {
     let live = true
     setCopied(false)
-    if (inside && !stored) {
-      setLink(null) // nothing to send until the voice is stored
-      return
-    }
-    void letterLink({
+    setLink(null)
+    if (pub || (inside && !stored)) return // nothing to send until the voice is stored
+    const letter: Letter = {
       v: 1,
       to: to.trim(),
       from: from.trim(),
@@ -658,11 +666,14 @@ function LetterPanel({
       recite: verses.length ? recite : undefined,
       voice: take && !inside ? true : undefined,
       vo: inside && stored && take ? { id: stored.id, key: stored.key, type: stored.type, exp: stored.expires, marks: take.marks.map((m) => Math.round(m * 100) / 100) } : undefined,
-    }).then((l) => live && setLink(l))
+    }
+    const wait = window.setTimeout(() => void draft.current?.link(letter).then((l) => live && setLink(l)), first.current ? 0 : 450)
+    first.current = false
     return () => {
       live = false
+      window.clearTimeout(wait)
     }
-  }, [poem, painting?.id, verses, to, from, message, fx.join(), seal, recite, take, inside, stored])
+  }, [pub, poem, painting?.id, verses, to, from, message, fx.join(), seal, recite, take, inside, stored])
 
   const what = own ? 'كلمات كُتبت لك' : verses.length && painting ? 'قصيدة ولوحة' : verses.length ? 'قصيدة' : 'لوحة'
   const note = `${to.trim() ? `إلى ${to.trim()}: ` : ''}رسالة فيها ${what}، افتحها هنا`
@@ -748,7 +759,7 @@ function LetterPanel({
     ? 'flex h-11 items-center justify-center gap-1.5 whitespace-nowrap text-[0.8125rem] text-paper-dim active:text-gold aria-disabled:opacity-40'
     : 'btn-ghost !justify-center !py-2 text-sm max-lg:min-h-11'
   return (
-    <div className={phone ? 'mt-3 flex flex-col' : 'mt-2'}>
+    <div className={phone ? 'mt-3 flex flex-col' : 'mt-2'} onPointerDownCapture={sent} onClickCapture={sent}>
       <p className={`text-xs leading-6 text-muted ${phone ? (pub ? '' : 'order-last mt-3 text-center') : ''}`}>
         {pub ? (
           <>
@@ -774,7 +785,7 @@ function LetterPanel({
         ) : (
           <>
             لا يفتحها إلا من معه الرابط: يكسر الختم فيرى {own ? 'كلماتك' : verses.length && painting ? 'اللوحة والأبيات' : verses.length ? 'الأبيات' : 'اللوحة وكلمتك'}
-            {take ? (inside ? ' ويسمع صوتك' : '') : verses.length && recite ? ' ويسمع إلقاءها' : ''}. النص داخل الرابط نفسه، لا يُحفظ عندنا.
+            {take ? (inside ? ' ويسمع صوتك' : '') : verses.length && recite ? ' ويسمع إلقاءها' : ''}. تُحفظ عندنا مشفّرة ومفتاحها في الرابط وحده، فلا نقرؤها.
           </>
         )}
       </p>
@@ -815,7 +826,7 @@ function LetterPanel({
               <div className="text-xs leading-6 text-paper-dim">
                 <p>
                   ليسمع من تهديه صوتك داخل الرسالة، يُحفظ تسجيلك على خادم الموقع <b className="text-paper">{voices?.ttl_days} يوماً</b> ثم يُحذف تلقائياً.
-                  يُشفَّر على جهازك قبل أن يُرسل، ومفتاحه داخل رابط الرسالة وحده، فلا يسمعه أحد غير من معه الرابط، ولا نحن. لا يُستعمل لأي غرض
+                  يُشفَّر على جهازك قبل أن يُرسل، ومفتاحه داخل الرسالة وحدها، فلا يسمعه أحد غير من معه الرابط، ولا نحن. لا يُستعمل لأي غرض
                   آخر، ويمكنك حذفه متى شئت.
                 </p>
                 <label className="mt-2 flex cursor-pointer items-start gap-2 text-paper">

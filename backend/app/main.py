@@ -247,6 +247,36 @@ def voice_delete(vid: str, x_delete_token: str = Header("")):
     return Response(status_code=204)
 
 
+# -- private letters behind short links (encrypted in the browser; see app/letters.py) --------------
+@app.put("/api/letters/{lid}", status_code=204)
+async def letter_save(lid: str, request: Request, x_write_token: str = Header("")):
+    from . import letters
+    if int(request.headers.get("content-length") or letters.MAX_BYTES + 1) > letters.MAX_BYTES:
+        raise HTTPException(413, {"code": "too_large", "message": "الرسالة أطول من أن تُحفظ"})
+    try:
+        letters.save(lid, await request.body(), x_write_token, _client(request))
+    except letters.LetterError as e:
+        raise HTTPException(e.status, {"code": e.code, "message": "تعذّر حفظ الرسالة"})
+    return Response(status_code=204)
+
+
+@app.get("/api/letters/{lid}")
+def letter_get(lid: str):
+    from . import letters
+    body = letters.read(lid)
+    if body is None:
+        raise HTTPException(404, {"code": "gone", "message": "الرسالة غير موجودة"})
+    return Response(body, media_type="application/octet-stream", headers={"Cache-Control": "no-store", **NOINDEX})
+
+
+@app.delete("/api/letters/{lid}", status_code=204)
+def letter_delete(lid: str, x_write_token: str = Header("")):
+    from . import letters
+    if not letters.delete(lid, x_write_token):
+        raise HTTPException(404, {"code": "not_found", "message": "الرسالة غير موجودة"})
+    return Response(status_code=204)
+
+
 # -- public dedications (opt-in, stored as written; see app/wall.py) ------------------------------
 NOINDEX = {"X-Robots-Tag": "noindex, nofollow"}     # people's names: never in a search engine
 

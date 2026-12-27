@@ -2,9 +2,10 @@ import type { Ambience } from '../ambience'
 import type { Verse } from '../api'
 
 /**
- * A letter is a link that carries itself: everything the recipient sees is compressed into the part
- * after "#", which browsers never send to a server. No account, no mail service, no storage, no
- * limit: the link can go by WhatsApp, email, a message or a QR code, and it never expires.
+ * A letter is a short link: twelve characters after "#", which browsers never send to a server. They
+ * make both the letter's id and its key, so the server keeps the letter without being able to read it.
+ * When it cannot be kept (no connection, storage full), the link carries the whole letter itself, as
+ * every link did before; those still open. Neither kind expires.
  */
 export interface Letter {
   v: 1
@@ -21,7 +22,7 @@ export interface Letter {
   seal?: string // the letter pressed into the wax
   recite?: boolean // false: the recipient reads, without the recitation
   voice?: boolean // the sender's own voice comes as a file beside the link
-  // or inside the letter: encrypted on our server for a while; the key is only here, in the fragment
+  // or inside the letter: encrypted on our server for a while; the key is only here, in the letter
   vo?: { id: string; key: string; type: string; exp: number; marks: number[] }
 }
 
@@ -45,24 +46,115 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
 
 const canCompress = typeof CompressionStream !== 'undefined'
 
-export async function letterLink(letter: Letter): Promise<string> {
+// "z" = deflated, "u" = plain (older browsers without CompressionStream)
+async function pack(letter: Letter): Promise<[kind: 'z' | 'u', bytes: Uint8Array]> {
   const raw = new TextEncoder().encode(JSON.stringify(letter))
-  // "z" = deflated, "u" = plain (older browsers without CompressionStream)
-  const body = canCompress ? 'z' + toBase64Url(await pipe(raw, new CompressionStream('deflate-raw'))) : 'u' + toBase64Url(raw)
-  // a letter written from the dedications page still opens at the site's root
-  return `${location.origin}${location.pathname.startsWith('/ihdaat') ? '/' : location.pathname}${PREFIX}${body}`
+  return canCompress ? ['z', await pipe(raw, new CompressionStream('deflate-raw'))] : ['u', raw]
+}
+
+async function longLink(letter: Letter): Promise<string> {
+  const [kind, bytes] = await pack(letter)
+  return `${location.origin}/${PREFIX}${kind}${toBase64Url(bytes)}`
+}
+
+// -- short links ----------------------------------------------------------------------------------
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789' // 57: no 0 O 1 I l
+const SHORT = /^#([A-HJ-NP-Za-km-z2-9]{12})$/
+
+function newSecret() {
+  let s = ''
+  while (s.length < 12)
+    for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 228 && s.length < 12) s += ALPHABET[b % 57]
+  return s
+}
+
+/** The secret in the link -> where the letter is kept, and the key that opens it. Slow on purpose
+ *  (about a tenth of a second), so the short secret cannot be guessed from what the server holds. */
+async function unlock(secret: string) {
+  const enc = new TextEncoder()
+  const base = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits'])
+  const params = { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('muallaqa letter 1'), iterations: 150_000 }
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(params, base, 512))
+  const key = await crypto.subtle.importKey('raw', bits.subarray(32), 'AES-GCM', false, ['encrypt', 'decrypt'])
+  return { url: `/api/letters/${toBase64Url(bits.subarray(0, 16))}`, key }
+}
+
+/** One gift being written. Its link stays the same while the words change; once it may have been sent,
+ *  that letter is left as it is and the next change makes a new one. */
+export class LetterDraft {
+  private slot: { secret: string; token: string; at: ReturnType<typeof unlock>; stored: boolean } | null = null
+  private queue: Promise<unknown> = Promise.resolve()
+
+  link(letter: Letter): Promise<string> {
+    const next = this.queue.then(() => this.save(letter)).catch(() => longLink(letter))
+    this.queue = next.catch(() => {})
+    return next
+  }
+
+  private async save(letter: Letter) {
+    if (!this.slot) {
+      const secret = newSecret()
+      this.slot = { secret, token: toBase64Url(crypto.getRandomValues(new Uint8Array(18))), at: unlock(secret), stored: false }
+    }
+    const slot = this.slot
+    const { url, key } = await slot.at
+    const [kind, bytes] = await pack(letter)
+    const plain = new Uint8Array(bytes.length + 1)
+    plain[0] = kind.charCodeAt(0)
+    plain.set(bytes, 1)
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain))
+    const r = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Write-Token': slot.token },
+      body: new Blob([iv, sealed]),
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!r.ok) throw new Error(`letter not kept: ${r.status}`)
+    slot.stored = true
+    return `${location.origin}/#${slot.secret}`
+  }
+
+  /** The link may be on its way to someone: what it opens never changes again. */
+  sent() {
+    this.slot = null
+  }
+
+  /** The gift was closed without being sent: nothing of it stays on the server. */
+  drop() {
+    void this.queue.then(async () => {
+      const slot = this.slot
+      this.slot = null
+      if (slot?.stored) await fetch((await slot.at).url, { method: 'DELETE', headers: { 'X-Write-Token': slot.token }, keepalive: true })
+    }).catch(() => {})
+  }
+}
+
+async function fetchLetter(secret: string): Promise<[kind: string, bytes: Uint8Array]> {
+  const { url, key } = await unlock(secret)
+  let r: Response | undefined
+  for (let i = 0; i < 3 && !r; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 1500))
+    const got = await fetch(url).catch(() => undefined)
+    if (got && (got.ok || got.status === 404)) r = got // anything else may pass: ask again
+  }
+  if (!r?.ok) throw new Error('no letter')
+  const data = new Uint8Array(await r.arrayBuffer())
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, key, data.subarray(12)))
+  return [String.fromCharCode(plain[0]), plain.subarray(1)]
 }
 
 export function isLetterHash(hash = location.hash) {
-  return hash.startsWith(PREFIX)
+  return hash.startsWith(PREFIX) || SHORT.test(hash)
 }
 
 export async function readLetter(hash = location.hash): Promise<Letter | null> {
   if (!isLetterHash(hash)) return null
   try {
+    const secret = SHORT.exec(hash)?.[1]
     const body = hash.slice(PREFIX.length)
-    let bytes = fromBase64Url(body.slice(1))
-    if (body[0] === 'z') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'))
+    let [kind, bytes] = secret ? await fetchLetter(secret) : [body[0], fromBase64Url(body.slice(1))]
+    if (kind === 'z') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'))
     const l = JSON.parse(new TextDecoder().decode(bytes)) as Letter
     if (l.v !== 1 || !Array.isArray(l.verses)) return null
     // the link is written by whoever sent it: keep only what the page knows how to show
