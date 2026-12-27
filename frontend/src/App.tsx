@@ -22,6 +22,8 @@ const Immersive = lazy(() => loadImmersive().then((m) => ({ default: m.Immersive
 /** `active`: false while the visitor is on the dedications page; the site waits behind it, silent. */
 export default function App({ active = true }: { active?: boolean }) {
   const [status, setStatus] = useState<Status | null>(null)
+  // the library is taken to be there until the server says otherwise, so the first screen is drawn once
+  const library = !status || !!status.library
   const [poem, setPoem] = useState<Poem | null>(null)
   const [result, setResult] = useState<MatchResult | null>(null)
   const [painting, setPainting] = useState<Painting | null>(null)
@@ -113,6 +115,8 @@ export default function App({ active = true }: { active?: boolean }) {
   }, [])
 
   const pick = (p: Poem) => {
+    // a poem is a step forward, so the phone's Back leads to the first screen and not out of the site
+    if (!history.state?.poem) history.pushState({ poem: true }, '')
     setPoem(p)
     if (mode === 'original' && !p.recordings?.length) setMode('listen')
     // phone: a recording belongs to the poem it was read from
@@ -128,6 +132,8 @@ export default function App({ active = true }: { active?: boolean }) {
 
   // the wordmark is the way back to the first screen, from anywhere
   const goHome = () => {
+    ticket.current++ // a painting still being chosen belongs to the poem just left
+    setMatching(false)
     rec.stop()
     changeMode('listen')
     setImmersive(false)
@@ -148,17 +154,37 @@ export default function App({ active = true }: { active?: boolean }) {
     window.addEventListener(HOME_EVENT, on)
     return () => window.removeEventListener(HOME_EVENT, on)
   }, [])
+  // on this page the wordmark takes the same step back, so no spare step is left behind it
+  const stepHome = () => (history.state?.poem ? history.back() : goHome())
+
+  // Back closes what is open over the poem first, then leaves the poem for the first screen
+  const back = useRef(() => {})
+  back.current = () => {
+    if (!active || !poem || history.state?.poem || location.pathname !== '/') return
+    if (immersive || document.querySelector('[role=dialog]')) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      history.pushState({ poem: true }, '')
+    } else goHome()
+  }
+  useEffect(() => {
+    const on = () => back.current()
+    window.addEventListener('popstate', on)
+    return () => window.removeEventListener('popstate', on)
+  }, [])
 
   const dedicateOwn = (text: string) => {
     void loadGift().catch(() => {})
     setOwnGift(text)
   }
 
+  const ticket = useRef(0)
   const match = async (p: Poem, exclude: string[]) => {
+    const mine = ++ticket.current
     setMatching(true)
     setError(null)
     try {
       const r = await api.match(p.verses, exclude, p.title, recentPaintings())
+      if (mine !== ticket.current) return // another poem was chosen meanwhile
       if ('withheld' in r) {
         setWithheld(r.message)
         return
@@ -171,9 +197,9 @@ export default function App({ active = true }: { active?: boolean }) {
       setSeen([...exclude, r.painting.id])
       rememberPainting(r.painting.id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذّرت المطابقة')
+      if (mine === ticket.current) setError(e instanceof Error ? e.message : 'تعذّرت المطابقة')
     } finally {
-      setMatching(false)
+      if (mine === ticket.current) setMatching(false)
     }
   }
 
@@ -238,7 +264,7 @@ export default function App({ active = true }: { active?: boolean }) {
     return (
       <MotionConfig reducedMotion="user">
         <MobileShell
-          onHome={goHome}
+          onHome={stepHome}
           poem={poem}
           result={result}
           painting={painting}
@@ -253,7 +279,7 @@ export default function App({ active = true }: { active?: boolean }) {
           selected={selected}
           onSelectVerses={setSelected}
           recordSignal={recordSignal}
-          picker={(inSheet) => <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} mobile />}
+          picker={(inSheet) => <PoemPicker library={library} onPick={pick} onDedicate={dedicateOwn} bare={inSheet} mobile />}
           loading={<MatchingStages paintings={status?.index?.paintings} />}
           footer={<Footer />}
           wall={status?.wall !== false}
@@ -272,7 +298,7 @@ export default function App({ active = true }: { active?: boolean }) {
       <header className="flex flex-wrap items-center justify-between gap-4 py-7 [@media(max-height:800px)]:py-4">
         <div>
           <h1 className="text-gold">
-            <button onClick={goHome} aria-label="مُعلَّقة: الصفحة الرئيسة" className="block rounded-lg">
+            <button onClick={stepHome} aria-label="مُعلَّقة: الصفحة الرئيسة" className="block rounded-lg">
               <Wordmark height={68} animated className="[@media(max-height:800px)]:h-[52px]" />
             </button>
           </h1>
@@ -298,7 +324,7 @@ export default function App({ active = true }: { active?: boolean }) {
               <ChevronDown size={16} />
             </button>
           ) : (
-            <PoemPicker library={!!status?.library} onPick={pick} onDedicate={dedicateOwn} />
+            <PoemPicker library={library} onPick={pick} onDedicate={dedicateOwn} />
           )}
           {poemView}
         </section>

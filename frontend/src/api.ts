@@ -154,6 +154,12 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return (r.status === 204 ? undefined : r.json()) as Promise<T>
 }
 
+/** One line in the site's own visit log, with nothing in it but the word: how many gifts were opened
+ *  and sent. The letter itself is made in the browser and is never seen by the site. */
+export const mark = (what: 'gift-open' | 'gift-sent') => {
+  void fetch(`/api/did/${what}`, { method: 'POST', keepalive: true }).catch(() => {})
+}
+
 export const api = {
   status: () => req<Status>('/api/status'),
   samples: () => req<Poem[]>('/api/samples'),
