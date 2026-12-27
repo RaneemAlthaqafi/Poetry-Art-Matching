@@ -89,6 +89,8 @@ def classify(method: str, path: str):
         return "search", ""
     if p == "poems/random":
         return "random", ""
+    if p.endswith("/explain"):
+        return None                           # asked for by the page itself after a poem is opened
     if p.startswith("poems/"):
         return "poem", p[6:]
     if p.startswith("poets/"):

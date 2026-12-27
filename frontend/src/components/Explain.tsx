@@ -34,7 +34,7 @@ export function useWordNotes(explanation: Explanation | null) {
     const notes = explanation?.words.filter((n) => n.v === verse && (part === null || n.h === part))
     if (!notes?.length) return text
     const before = (h: number) => (part === null ? parts.slice(0, h).reduce((k, p) => k + count(p), 0) : 0)
-    return <Marked text={text} notes={notes.map((n) => ({ ...n, w: n.w + before(n.h), of: n }))} open={open?.note ?? null} onOpen={setOpen} />
+    return <Marked text={text} notes={notes.map((n) => ({ ...n, w: n.w + before(n.h), of: n }))} first={explanation!.words[0]} open={open?.note ?? null} onOpen={setOpen} />
   }
   return { words, card: open && <Card {...open} onClose={close} /> }
 }
@@ -42,7 +42,7 @@ export function useWordNotes(explanation: Explanation | null) {
 const count = (s: string) => s.split(/\s+/).filter(Boolean).length
 
 /** The verse exactly as it is written; a word with a note is only given a faint line of dots. */
-function Marked({ text, notes, open, onOpen }: { text: string; notes: (WordNote & { of: WordNote })[]; open: WordNote | null; onOpen: (o: Open | null) => void }) {
+function Marked({ text, notes, first, open, onOpen }: { text: string; notes: (WordNote & { of: WordNote })[]; first: WordNote; open: WordNote | null; onOpen: (o: Open | null) => void }) {
   const bits = text.split(/(\s+)/)
   const out = []
   let word = 0
@@ -66,16 +66,30 @@ function Marked({ text, notes, open, onOpen }: { text: string; notes: (WordNote 
       e.stopPropagation()
       e.preventDefault()
       onOpen(open === note.of ? null : { note: note.of, at: e.currentTarget })
+      // after a click the space bar goes back to playing the poem
+      if (e.type === 'click' && e.detail) e.currentTarget.blur()
+    }
+    // one stop for the Tab key in the whole poem; the arrows go from word to word
+    const move = (e: KeyboardEvent<HTMLElement>) => {
+      const all = [...document.querySelectorAll<HTMLElement>('.gloss')].filter((x) => x.offsetParent)
+      const next = all[all.indexOf(e.currentTarget) + (e.key === 'ArrowLeft' ? 1 : -1)]
+      e.stopPropagation()
+      e.preventDefault()
+      if (next) {
+        onOpen(null)
+        next.focus()
+      }
     }
     out.push(
       <span
         key={key}
         role="button"
-        tabIndex={0}
+        tabIndex={note.of === first ? 0 : -1}
         aria-expanded={open === note.of}
+        aria-describedby={open === note.of ? 'gloss-card' : undefined}
         className="gloss"
         onClick={press}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && press(e)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ' ? press(e) : (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && move(e))}
       >
         {phrase}
       </span>,
@@ -115,7 +129,8 @@ function Card({ note, at, onClose }: Open & { onClose: () => void }) {
   return createPortal(
     <div
       ref={card}
-      role="status"
+      id="gloss-card"
+      role="tooltip"
       className="fixed top-0 left-0 z-[45] w-max max-w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-gold/40 bg-ink-3 px-4 py-2.5 shadow-[0_14px_40px_-12px_rgb(0_0_0/0.9)]"
     >
       <p className="font-poem text-lg leading-8 text-paper">

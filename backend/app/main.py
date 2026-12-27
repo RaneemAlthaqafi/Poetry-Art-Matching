@@ -154,7 +154,7 @@ def poem_explain(poem_id: int, response: Response):
     if p is None:
         raise HTTPException(404, {"code": "not_found", "message": "القصيدة غير موجودة"})
     response.headers["Cache-Control"] = "public, max-age=3600"
-    return explain(p["verses"])
+    return explain(p["verses"], p["poet"])
 
 
 # -- matching -----------------------------------------------------------------------------------

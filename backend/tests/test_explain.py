@@ -51,8 +51,14 @@ def test_the_data_is_whole():
         for h, w, n, word, head, text, s, vol, page in items:
             assert h in (0, 1) and w >= 0 and n >= 1 and word == letters(word) and head.strip() and text.strip() and 0 <= s < n_src
             assert not re.search(r"[<>\[\]{}]", head + text)
-    for key, (text, s) in notes["occasions"].items():
-        assert key == letters(key) and len(text) < 500 and 0 <= s < n_src and "[" not in text
+    for key, (text, s, poet) in notes["occasions"].items():
+        assert key == letters(key) and len(text) < 500 and 0 <= s < n_src and "[" not in text and poet == letters(poet) != ""
+
+
+def test_an_occasion_is_told_only_of_its_own_poet():
+    key, (text, _, poet) = next(iter(_notes()["occasions"].items()))
+    assert explain([[key]], "أبو الطيب " + poet)["occasion"]["text"] == text
+    assert explain([[key]], "شاعر آخر")["occasion"] is None
 
 
 def test_the_endpoint(monkeypatch):
@@ -64,7 +70,7 @@ def test_the_endpoint(monkeypatch):
         available = True
 
         def poem(self, i):
-            return {"verses": [VERSE]} if i == 1 else None
+            return {"verses": [VERSE], "poet": "طرفة بن العبد"} if i == 1 else None
 
     monkeypatch.setattr(main, "get_library", lambda: Lib())
     client = TestClient(main.app)
