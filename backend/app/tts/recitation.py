@@ -25,6 +25,7 @@ from ..config import get_settings
 from .tiny_voca_ar import arabic_frontend as af
 from .tiny_voca_ar import text as tv_text
 from .tiny_voca_ar.numbers import expand_numbers
+from .joining import rejoin
 from .tashkeel import restore
 from .timing import segment
 
@@ -117,7 +118,7 @@ class Reciter:
         two halves joined by a short pause, the last word with its vowel as written. Returns (cache key,
         segments); the WAV is at audio_path(key)."""
         speed = speed or self.s.tts_speed
-        key = hashlib.sha256(json.dumps([verses, speed, self.s.tts_pitch_range, "verse-6"],
+        key = hashlib.sha256(json.dumps([verses, speed, self.s.tts_pitch_range, "verse-7"],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
@@ -126,15 +127,16 @@ class Reciter:
             return key, [Segment(**d) for d in json.loads(meta_path.read_text("utf-8"))]
 
         pieces, segs, t = [np.zeros(int(0.3 * SAMPLE_RATE), np.float32)], [], 0.3
-        spoken = restore([[expand_numbers(h.strip()) for h in v if h and h.strip()] for v in verses])
-        for vi, halves in enumerate(spoken):
+        # a word cut between the two halves is said whole, and its verse without the pause between them
+        whole = [rejoin([expand_numbers(h.strip()) for h in v if h and h.strip()]) for v in verses]
+        for vi, (halves, (_, cut)) in enumerate(zip(restore([h for h, _ in whole]), whole)):
             if not halves:
                 continue
             try:
-                audio = self._say(" ، ".join(halves), speed)
+                audio = self._say((" " if cut else " ، ").join(halves).strip(), speed)
             except tv_text.NothingToPronounce:
                 continue
-            for pi, (a, b) in enumerate(segment(audio, halves)):
+            for pi, (a, b) in enumerate(segment(audio, halves, pauses=not cut)):
                 segs.append(Segment(vi, pi, round(t + a, 3), round(t + b, 3)))
             gap = np.zeros(int(VERSE_PAUSE * SAMPLE_RATE), np.float32)
             pieces += [audio, gap]

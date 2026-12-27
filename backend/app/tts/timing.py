@@ -33,14 +33,14 @@ def _gaps(audio: np.ndarray, min_gap: float = 0.16) -> tuple[list[tuple[float, f
     return gaps, first * 0.02, (last + 1) * 0.02
 
 
-def segment(audio: np.ndarray, pieces: list[str]) -> list[tuple[float, float]]:
-    """Start and end (seconds) of each piece of text within audio."""
+def segment(audio: np.ndarray, pieces: list[str], pauses: bool = True) -> list[tuple[float, float]]:
+    """Start and end (seconds) of each piece of text within audio. `pauses`: whether one is made between them."""
     gaps, t0, t1 = _gaps(audio)
     k = len(pieces) - 1
     if k == 0:
         return [(t0, t1)]
     lengths = np.array([max(len(p), 1) for p in pieces], dtype=float)
-    if len(gaps) >= k:
+    if pauses and len(gaps) >= k:
         # choose k pauses, in order, that are long and near where the text says a break should fall
         # (dynamic programming over the pauses, so an early boundary never uses up a later one)
         expected = t0 + (t1 - t0) * np.cumsum(lengths)[:-1] / lengths.sum()
