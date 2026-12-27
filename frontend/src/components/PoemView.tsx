@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Poem, Recording } from '../api'
 import type { useRecitation } from '../useRecitation'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
+import { Occasion, useExplanation, useWordNotes } from './Explain'
 
 type Rec = ReturnType<typeof useRecitation>
 type Mode = 'listen' | 'record' | 'original'
@@ -112,6 +113,10 @@ export function PoemView({
   }, [twoCol, poem, canSelect])
   const seekable = mode === 'listen'
 
+  const explanation = useExplanation(poem)
+  // while verses are being chosen or recorded, a press on a verse is only for that
+  const notes = useWordNotes(mode === 'record' ? null : explanation)
+
   return (
     <article className="panel overflow-hidden">
       <header className={`border-b border-line/60 ${px} pt-5 pb-4`}>
@@ -179,16 +184,18 @@ export function PoemView({
               <div className="grid grid-cols-2 gap-x-8 text-center max-sm:grid-cols-1 max-sm:gap-y-0">
                 {v.map((h, pi) => (
                   <p key={pi} className={`verse ${verseClass(vi, pi)}`}>
-                    {h}
+                    {notes.words(h, vi, pi, v)}
                   </p>
                 ))}
               </div>
             ) : (
-              <p className={`verse text-center ${verseClass(vi, 0)}`}>{v.join(' ')}</p>
+              <p className={`verse text-center ${verseClass(vi, 0)}`}>{notes.words(v.join(' '), vi, null, v)}</p>
             )}
           </div>
         ))}
       </div>
+      {notes.card}
+      <Occasion explanation={explanation} className={`border-t border-line/60 ${px} py-1.5`} />
 
       {poem.attribution && (
         <footer className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line/60 ${px} py-3 text-xs text-muted`}>

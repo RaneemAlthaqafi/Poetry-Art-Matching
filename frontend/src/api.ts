@@ -23,6 +23,10 @@ export interface Recording {
   start?: number
 }
 
+/** A word of the poem as a classical commentator explains it: verse, hemistich, place in it, how many words. */
+export interface WordNote { v: number; h: number; w: number; n: number; head: string; text: string; source: string }
+export interface Explanation { occasion: { text: string; source: string } | null; words: WordNote[] }
+
 export interface PoemSummary {
   id: number
   title: string
@@ -169,6 +173,7 @@ export const api = {
   poetPoems: (id: number, page = 1) =>
     req<{ poems: PoemSummary[]; meta: { total?: number; last_page?: number } }>(`/api/poets/${id}/poems?page=${page}`),
   poem: (id: number) => req<Poem>(`/api/poems/${id}`),
+  explain: (id: number) => req<Explanation>(`/api/poems/${id}/explain`),
   random: (eraId?: number) => req<Poem>(`/api/poems/random${eraId ? `?era_id=${eraId}` : ''}`),
   match: (verses: Verse[], exclude: string[] = [], title?: string, recent: string[] = []) =>
     req<MatchResult | Withheld>('/api/match', { method: 'POST', body: JSON.stringify({ verses, exclude, title, recent }) }),

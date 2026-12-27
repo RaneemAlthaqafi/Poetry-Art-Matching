@@ -42,8 +42,9 @@ DOMAIN=example.com docker compose -f docker-compose.yml -f docker-compose.prod.y
 - [Ashaar](https://huggingface.co/datasets/arbml/ashaar) by ARBML, for the poems.
 - [tiny-voca-arabic](https://huggingface.co/oddadmix/tiny-voca-arabic) by Ahmed Wasfy, small enough to recite on a CPU.
 - [CATT](https://github.com/abjadai/catt) by Abjad AI, the diacritizer we trained further on poetry to vowel the verses for the voice.
+- [OpenITI](https://openiti.org), for the texts of the classical commentaries that explain the hard words and occasions of the old poems, each quoted with its book.
 - The museums that open their collections to everyone.
 
 ## License
 
-MIT. tiny-voca-arabic and CATT are Apache-2.0. The paintings are public domain; poems are attributed to their poets and sources.
+MIT. tiny-voca-arabic and CATT are Apache-2.0. The commentary excerpts in `backend/app/explain/notes.json` come from OpenITI, CC BY-NC-SA 4.0. The paintings are public domain; poems are attributed to their poets and sources.

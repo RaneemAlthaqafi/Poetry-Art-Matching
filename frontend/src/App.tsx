@@ -410,6 +410,11 @@ function Footer() {
         أشعار
       </a>
       <br />
+      معاني الكلمات ومناسبات القصائد من كتب الأدب القديمة، ونصوصها من{' '}
+      <a href="https://openiti.org" className={a} target="_blank" rel="noreferrer" dir="ltr">
+        OpenITI
+      </a>
+      <br />
       اللوحات (ملكية عامة) من{' '}
       <a href="https://www.nga.gov" className={a} target="_blank" rel="noreferrer">
         المعرض الوطني للفنون بواشنطن
