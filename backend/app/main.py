@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from .config import get_settings
+from .explain import explain
 from .poetry.arabic import clean
 from .poetry.library import get_library
 from .poetry.reverence import MESSAGE as REVERENCE_MESSAGE, mentions_prophet
@@ -130,6 +131,16 @@ def poem(poem_id: int):
     if p is None:
         raise HTTPException(404, {"code": "not_found", "message": "القصيدة غير موجودة"})
     return with_recordings(p)
+
+
+@app.get("/api/poems/{poem_id}/explain")
+def poem_explain(poem_id: int, response: Response):
+    """What the classical commentators say of the poem's hard words and its occasion; often nothing."""
+    p = _lib().poem(poem_id)
+    if p is None:
+        raise HTTPException(404, {"code": "not_found", "message": "القصيدة غير موجودة"})
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return explain(p["verses"])
 
 
 # -- matching -----------------------------------------------------------------------------------

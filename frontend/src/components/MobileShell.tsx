@@ -30,6 +30,7 @@ import type { Player } from '../player'
 import { Link, WALL } from '../router'
 import type { useRecitation } from '../useRecitation'
 import type { useVoiceRecorder } from '../useVoiceRecorder'
+import { Occasion, useExplanation, useWordNotes } from './Explain'
 import { TAGLINE, Wordmark } from './Logo'
 import { ReadingChips } from './MatchView'
 import { OriginalBar } from './PoemView'
@@ -139,6 +140,9 @@ export function MobileShell({
   const dock = useRef<HTMLElement>(null)
   const activeVerse = player.active?.verse ?? null
   const follow = useFollow(activeVerse, stage, dock)
+
+  const explanation = useExplanation(poem)
+  const notes = useWordNotes(explanation)
 
   const [hint, dismissHint] = useOnce('hint-listen')
   useEffect(() => {
@@ -267,13 +271,14 @@ export function MobileShell({
                         lit && (player.active!.part === pi || player.active!.part === -1) ? 'verse-active' : 'text-paper/90'
                       }`}
                     >
-                      {h}
+                      {notes.words(h, vi, pi, v)}
                     </p>
                   ))}
                 </div>
               )
             })}
           </div>
+          {notes.card}
           {folded && (
             <button onClick={() => setAllVerses(true)} className="mx-auto flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm text-gold active:bg-ink-3">
               أكمل القصيدة · {ar(total)} بيتاً
@@ -286,6 +291,7 @@ export function MobileShell({
               {poem.rhyme && `قافية ${poem.rhyme}`}
             </p>
           )}
+          <Occasion explanation={explanation} className="mt-1" />
         </section>
 
         {result && painting && !withheld && (

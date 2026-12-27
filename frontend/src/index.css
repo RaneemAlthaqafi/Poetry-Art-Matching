@@ -66,6 +66,15 @@
            text-paper-dim transition hover:border-gold/60 hover:text-paper disabled:opacity-40;
   }
   .verse { @apply font-poem text-[1.35rem] leading-[2.4] text-paper/90 transition-colors duration-300; }
+  /* a word the commentators explain: the letters are untouched, only a faint line of dots below them */
+  .gloss {
+    cursor: help;
+    text-decoration: underline dotted 1.5px rgb(214 178 110 / 0.5);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.5em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gloss:hover, .gloss[aria-expanded="true"] { text-decoration-color: var(--color-gold); }
   .verse-active { @apply text-gold; text-shadow: 0 0 24px rgb(214 178 110 / 0.35); }
 }
 
