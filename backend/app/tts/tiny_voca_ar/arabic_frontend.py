@@ -37,14 +37,15 @@ LONG = {"aː", "iː", "uː", "ɑː"}
 VOICELESS = {"ʔ", "t", "θ", "ħ", "x", "s", "ʃ", "sˤ", "tˤ", "f", "q", "k", "h"}
 PAUSE_PUNCT = "،,.؟?!:;؛…"
 
-# Words whose spelling hides a long vowel (written without the dagger alif) or is irregular.
-LEXICON = {
-    "هذا": "haːðaː", "هذه": "haːðihi", "هذان": "haːðaːni", "هذين": "haːðajni", "هؤلاء": "haːʔulaːʔi",
-    "ذلك": "ðaːlika", "ذلكم": "ðaːlikum", "تلك": "tilka", "لكن": "laːkin", "لكنه": "laːkinnahu",
-    "لكنها": "laːkinnahaː", "لكنني": "laːkinnaniː", "لكني": "laːkinniː", "أولئك": "ʔulaːʔika", "هكذا": "haːkaðaː",
-    "الله": "ʔallˤaːh", "والله": "wallˤaːhi", "بالله": "billaːhi", "لله": "lillaːhi", "الرحمن": "ʔarraħmaːn",
-    "إله": "ʔilaːh", "طه": "tˤaːhaː", "داود": "daːwuːd", "عمرو": "ʕamr", "مئة": "miʔa", "مائة": "miʔa",
-}
+# Words whose spelling cannot be read letter by letter; a case vowel written on the last letter is added.
+LEXICON = {"أولئك": "ʔulaːʔika", "طه": "tˤaːhaː", "داود": "daːwuːd", "داوود": "daːwuːd"}
+# Words that hide a long aː (written without the dagger alif): it follows the letter in the group.
+HIDDEN_ALIF = re.compile(
+    r"[وفأ]?[بكل]?(ه)(?:ذ[اهي]|ذان|ذين|ؤلاء|كذا|هنا)|[وفأ]?[بكل]?(ذ)لك(?:م|ما|ن)?"
+    r"|[وف]?(ل)كن(?:ي|ني|نا|ا|ك|كم|ه|ها|هم|هما|ما)?|[وف]?(?:[بك]?ال|[بكل])?إ(ل)ه(?:ي|نا|ك|كم|ه|ها|هم|ين)?"
+    r"|[وف]?(?:[بك]?ا|ل)لرح(م)ن|[وفأ]?[بكت]?ال(ل)هم?|[وف]?ل(ل)ه")
+ALLAH = re.compile(r"[وفأ]?[بكت]?اللهم?|[وف]?لله")
+RELATIVE = re.compile(r"[وف]?[بك]?ا(ل)(?:ذي|تي|ذين)|[وف]?ل(ل)(?:ذي|تي|ذين)")   # الَّذي: one l written, two said
 
 
 @dataclass
@@ -67,7 +68,7 @@ class Result:
 _diacritizer = None
 
 
-def diacritize(phrases, batch_size=32):
+def diacritize(phrases, batch_size=32):               # needs catt-tashkeel; the site uses ../tashkeel.py
     global _diacritizer
     if _diacritizer is None:
         from catt_tashkeel import CATTEncoderDecoder
@@ -112,141 +113,185 @@ def strip_marks(s):
     return "".join(c for c in s if c not in MARKS)
 
 
+def _bare(L):
+    return "".join(c for c, _ in L).replace("ٱ", "ا")
+
+
+def article(L):
+    """Index of the l of a definite article (ال after optional proclitics, or لل), else None. The letters alone
+    cannot tell والِد, بالي, اِلتَقى or لَلَيلى from an article, so the marks decide."""
+    bare = _bare(L)
+    m = re.match(r"[وف]?(?:[بك]|ت(?=الله))?ال(?=..)|[وف]?لل(?=..)", bare)
+    if not m:
+        return None
+    i = m.end() - 1
+    marks, (after, after_marks) = L[i][1], L[i + 1]
+    if SHADDA in marks and after in SUN - {"ل"} and not RELATIVE.fullmatch(bare):
+        return i                                        # الّشمس, the shadda typed one letter early
+    if SHADDA in marks or (marks & set(SHORT) and after != "ا"):
+        return None
+    if bare[i - 1] == "ا" and (L[i - 1][1] & {KASRA, DAMMA} or (                    # اِلتَقى, الْتَقَتْ
+            SUKUN in marks and after in SUN - {"ل"} and after_marks and SHADDA not in after_marks)):
+        return None
+    return i
+
+
+def lengthens(L, i):
+    """L[i] is a و/ي with no mark of its own that only lengthens the vowel before it."""
+    if i == 0 or L[i][0] not in "وي" or L[i][1] or L[i - 1][0] in "اىآ":
+        return False
+    if i + 1 < len(L) and L[i + 1][0] in "اى" and not (L[i][0] == "و" and L[i + 1][0] == "ا" and i + 2 == len(L)):
+        return False                                    # أنواع: a consonant; كتبوا: long, with a silent alif
+    before = L[i - 1][1] - {SHADDA}
+    return before == {DAMMA if L[i][0] == "و" else KASRA} or (not before and i - 1 != article(L))
+
+
+def complete(L):
+    """Write out the marks that careful spelling leaves to the reader, in place: the vowel a long letter implies,
+    the shadda of a sun letter, the doubled l of الَّذي, hidden long vowels. A mark that is written stays, and a
+    consonant that is still bare afterwards has no vowel."""
+    bare, n = _bare(L), len(L)
+    for i in range(1, n):
+        c, m = L[i]
+        if c in "اى":
+            if FATHATAN in m:                           # عِلماً and عِلمًا are one spelling
+                L[i - 1][1].discard(FATHA); L[i - 1][1].add(FATHATAN)
+            m &= {KASRA, DAMMA}                         # these mark a hamzat al-wasl: وَاِرحَل
+        elif m == {SUKUN} and (c, L[i - 1][1] - {SHADDA}) in (("و", {DAMMA}), ("ي", {KASRA})):
+            m.clear()                                   # some editions write the long vowels of نُوْر and فِيْ so
+    if (r := RELATIVE.fullmatch(bare)):
+        L[r.end(r.lastindex) - 1][1].update({SHADDA, FATHA})
+    if (r := re.fullmatch(r"[وف]?ل(ل)(?:يل|يالي|هو)", bare)) and FATHA in L[r.start(1)][1] and not L[-1][1] & set(TANWEEN):
+        L[r.start(1)][1].add(SHADDA)                    # لِلَيلِ, "for the night"
+    h = HIDDEN_ALIF.fullmatch(bare)
+    if h:
+        i = h.start(h.lastindex)
+        if L[i][0] != "ل" or bare[i + 1] != "ك" or not L[i + 1][1] & {DAMMA, FATHA}:      # not لَكُنّا
+            L[i][1].difference_update(set(SHORT) | {SUKUN}); L[i][1].add(DAGGER)
+            if ALLAH.fullmatch(bare):
+                L[i][1].add(SHADDA)
+    a = article(L)
+    if a is not None and L[a + 1][0] in SUN:
+        L[a + 1][1].discard(SUKUN); L[a + 1][1].add(SHADDA)
+    for c, m in L[:a or 0]:                             # what stands before an article has one vowel only
+        if c == "ب":
+            m.discard(FATHA)
+        if c in "وفبكل" and not m:
+            m.add(KASRA if c in "بل" else FATHA)
+    long = [lengthens(L, i) for i in range(n)]
+    for i, (c, m) in enumerate(L):
+        if i == a or c in "اٱىآ" or long[i] or m - {SHADDA}:
+            continue
+        nxt = L[i + 1][0] if i + 1 < n else ""
+        if nxt and nxt in "اى" and not L[i + 1][1] and not (c == "و" and nxt == "ا" and i + 2 == n):
+            m.add(FATHA)
+        elif nxt and long[i + 1]:
+            m.add(DAMMA if nxt == "و" else KASRA)
+        elif c == "إ" or (c == "أ" and i == 0):
+            m.add(KASRA if c == "إ" else FATHA)
+    return L
+
+
+def _join_prefix(L, first_in_phrase):
+    """Say what the spelling of a word's opening hides: the article and any hamzat al-wasl.
+    -> (opening phones, letters left to read, starts_with_wasl)"""
+    a = article(L)
+    bare = _bare(L)
+    if a is not None:
+        alif = L[a - 1][0] in "اٱ"
+        prefix, rest = L[:a - 1] if alif else L[:a], L[a:]
+        if rest[1][0] == "ا":                           # الاِسم: the l takes the helping vowel, the alif is silent
+            rest = [["ل", (rest[0][1] & set(SHORT)) or {KASRA}]] + rest[2:]
+        elif rest[1][0] in SUN:
+            rest = rest[1:]                             # silent l; the sun letter carries its shadda
+        else:
+            rest = [["ل", {SUKUN}]] + rest[1:]
+        opening = [("ʔ", False), ("a", False)] if not prefix and first_in_phrase else []
+        return opening, prefix + rest, not prefix
+    if bare[0] == "ا":
+        v = SHORT.get(min(L[0][1] & set(SHORT), default=None))
+        if v is None:                                   # الَّذي opens with a, other words with i
+            v = "a" if RELATIVE.fullmatch(bare) else "i"
+        return [("ʔ", False), (v, False)] if first_in_phrase else [], L[1:], True
+    k = re.match(r"[وف]?[بكل]?", bare).end()
+    if k and k + 2 < len(L) and L[k][0] in "اٱ":        # وَاِرحَل, فَاستَمَعَ, بِاِسمِ, وَاتَّقى
+        after, m = L[k + 1]
+        vowelless = after not in "اىآويأإ" and not m - {SUKUN}
+        if L[k][1] or vowelless or (after == "ت" and SHADDA in m) or RELATIVE.fullmatch(bare):
+            if L[k - 1][0] == "ب":                      # the alif is no sign of a fatha here
+                L[k - 1][1].discard(FATHA); L[k - 1][1].add(KASRA)
+            return [], L[:k] + L[k + 1:], False
+    return [], L, False
+
+
 def word_phones(word, first_in_phrase, last_in_phrase, verse_end=None):
     """Phones of one diacritized word -> (list of (phone, optional), starts_with_wasl).
 
     verse_end (poetry): None = prose pausal forms at a phrase end; False = the phrase ends inside a
     verse, so its last vowel is said as written; True = end of a verse, the last vowel is said and
     lengthened (the rhyme's ishbaa)."""
-    bare = strip_marks(word)
-    if bare in LEXICON:
-        seq = re.findall(r"dʒ|sˤ|dˤ|tˤ|ðˤ|lˤ|[a-zʔʕħθðʃɣχ]ː?", LEXICON[bare])
-        if bare.startswith("ال") and not first_in_phrase:
-            seq = seq[2:]
-        if last_in_phrase is False and LEXICON[bare][-1] in "aiu" and len(seq) > 1:
-            return [(s, i == len(seq) - 1) for i, s in enumerate(seq)], bare.startswith("ال")
-        return [(s, False) for s in seq], bare.startswith("ال")
     L = letters(word)
     if not L:
         return [], False
-    out = []
-    wasl = False
-    i = 0
-    # proclitics before a definite article: و ف ب ك ل + ال / لل
-    pro = []
-    while i < len(L) - 2 and L[i][0] in "وفبك" and L[i + 1][0] == "ا" and L[i + 2][0] == "ل" and i == 0:
-        pro.append(L[i]); i += 1; break
-    if i == 0 and len(L) > 2 and L[0][0] == "ل" and L[1][0] == "ل" and not (L[0][1] & {SUKUN}):
-        # لل = li + l(article)
-        out += [("l", False), ("i", False)]; i = 1
-        art_l = True
+    bare = _bare(L)
+    complete(L)
+    if bare in LEXICON:
+        out, wasl, L = [(s, False) for s in re.findall(r"dʒ|sˤ|dˤ|tˤ|ðˤ|lˤ|[a-zʔʕħθðʃɣχ]ː?", LEXICON[bare])], False, L[-1:]
+        if out[-1][0] in VOWELS or not L[0][1] & (set(SHORT) | set(TANWEEN)):
+            return out, wasl
+        out.pop()                                       # read again below, with its case vowel
     else:
-        art_l = False
-    for c, m in pro:
-        out += [(CONS[c], False), (SHORT.get(next(iter(m & set(SHORT)), FATHA if c != "ب" else KASRA), "a"), False)]
-    # article
-    if not art_l and i < len(L) - 1 and L[i][0] in "اٱ" and L[i + 1][0] == "ل":
-        nxt = L[i + 2][0] if i + 2 < len(L) else ""
-        if not pro:
-            wasl = True
-            if first_in_phrase:
-                out += [("ʔ", False), ("a", False)]
-        i += 1                                          # skip the alif
-        if nxt in SUN:
-            i += 1                                      # silent l; the sun letter carries shadda
-            if L[i][0] != "ل" and SHADDA not in L[i][1]:
-                L[i][1].add(SHADDA)
-        else:
-            out.append(("l", False)); i += 1
-    elif art_l:
-        i = 1
-        nxt = L[2][0] if len(L) > 2 else ""
-        if nxt in SUN and nxt != "ل":
-            i = 2
-            if SHADDA not in L[2][1]:
-                L[2][1].add(SHADDA)
-        else:
-            out.append(("l", False)); i = 2
-    elif i == 0 and L[0][0] in "اٱ":                  # other hamzat al-wasl (verbs, ism, ibn ...)
-        wasl = True
-        v = SHORT.get(next(iter(L[0][1] & set(SHORT)), KASRA), "i")
-        if first_in_phrase:
-            out += [("ʔ", False), (v, False)]
-        i = 1
+        if bare in ("مائة", "مئة"):
+            L[0][1].add(KASRA)
+        if bare in ("مائة", "عمرو"):                     # a letter that is written and never said
+            silent = L.pop(1 if bare == "مائة" else 3)
+            if bare == "عمرو":
+                L[-1][1].update(silent[1] - {SUKUN})
+        out, L, wasl = _join_prefix(L, first_in_phrase)
     n = len(L)
-    while i < n:
-        c, m = L[i]
+    for i, (c, m) in enumerate(L):
         last = i == n - 1
-        nxt = L[i + 1] if i + 1 < n else None
         prev_v = out[-1][0] if out else ""
-        if c == "ا":
-            if prev_v in ("a", "ɑ"):
+        if c in "اىٱ":
+            if prev_v == "a":
                 out[-1] = ("aː", False)
-            elif i == n - 1 and len(L) > 1 and L[i - 1][0] == "و":
-                pass                                    # silent alif after plural waw (كتبوا)
-            elif FATHATAN in L[i - 1][1] if i else False:
-                pass
-            else:
-                out.append(("aː", False))
-            i += 1; continue
-        if c == "آ":
-            out += [("ʔ", False), ("aː", False)]; i += 1; continue
-        if c == "ى":
-            if prev_v in ("a", "ɑ") or not prev_v:
-                if out: out[-1] = ("aː", False)
-                else: out.append(("aː", False))
-            elif prev_v == "i":
+            elif i and FATHATAN in L[i - 1][1] or (last and i and L[i - 1][0] == "و"):
+                pass                                    # tanween's alif; silent alif after plural waw (كتبوا)
+            elif c == "ى" and prev_v == "i":
                 out[-1] = ("iː", False)
-            else:
+            elif prev_v != "aː":
                 out.append(("aː", False))
-            i += 1; continue
-        if c in "وي" and not (m & (set(SHORT) | set(TANWEEN) | {SHADDA})):
-            longv = {"و": ("u", "uː"), "ي": ("i", "iː")}[c]
-            if prev_v == longv[0]:
-                out[-1] = (longv[1], False); i += 1; continue
-            if prev_v in ("a", "ɑ") and SUKUN in m:
-                out.append((CONS[c], False)); i += 1; continue   # diphthong aw / aj
-            if not prev_v or prev_v in VOWELS:
-                if SUKUN not in m and not m and prev_v not in VOWELS:
-                    out.append((longv[1], False)); i += 1; continue
-            # partly vowelled poetry (common in online collections) often leaves out the short vowel before a long one:
-            # سُدولَهُ, الهُمومِ, لِيَبتَلي. A bare consonant + bare و/ي that is not followed by alif is a long vowel.
-            # Not after the article's lām (اليوم) and not before alif (أنواع), where و/ي are consonants.
-            prev_l = L[i - 1] if i else None
-            after_article = i >= 2 and L[i - 1][0] == "ل" and L[i - 2][0] in "اٱ" and i - 2 <= 1
-            if (prev_l and not m and not prev_l[1] and prev_l[0] not in "اوىيءةآ" and not after_article
-                    and prev_v and prev_v not in VOWELS and (nxt is None or nxt[0] not in "اى")):
-                out.append((longv[1], False)); i += 1; continue
-        if c == "ة":
-            if last_in_phrase and verse_end is None:
-                i += 1; continue                        # pausal: ...a(h)
-            cons = "t"
-        else:
-            cons = CONS.get(c)
+            continue
+        if c == "آ":
+            out += [("ʔ", False), ("aː", False)]; continue
+        if c in "وي" and not m and prev_v == ("u" if c == "و" else "i"):
+            out[-1] = (prev_v + "ː", False); continue
+        vowel = min(m & (set(SHORT) | set(TANWEEN)), default=None)
+        if c == "ة" and last_in_phrase and (verse_end is None or not vowel):
+            if verse_end is not None:
+                out.append(("h", False))                # a verse that pauses on ة says h
+            continue
+        cons = CONS.get(c)
         if cons is None:
-            i += 1; continue
+            continue
         out.append((cons, False))
-        if c in "أإ" and not (m & (set(SHORT) | set(TANWEEN) | {SUKUN})) and nxt is not None and nxt[0] not in "اوي":
-            m = m | {KASRA if c == "إ" else FATHA}
         if SHADDA in m:
             out.append((cons, False))
         if DAGGER in m:
             out.append(("aː", False))
-        tv = next(iter(m & set(TANWEEN)), None)
-        sv = next(iter(m & set(SHORT)), None)
-        if tv and last and last_in_phrase and verse_end is not None:
-            out.append((TANWEEN[tv] + "ː", False) if verse_end else (TANWEEN[tv], False))
-            if not verse_end:
-                out.append(("n", False))
-        elif tv:
-            v = TANWEEN[tv]
-            if last_in_phrase:
+        elif vowel in TANWEEN:
+            v = TANWEEN[vowel]
+            if last_in_phrase and verse_end:
+                out.append((v + "ː", False))
+            elif last_in_phrase and verse_end is False:
+                out += [(v, False), ("n", False)]
+            elif last_in_phrase:
                 if v == "a" and c != "ة":
                     out.append(("aː", False))
             else:
                 out += [(v, True), ("n", True)]
-        elif sv:
-            v = SHORT[sv]
+        elif vowel:
+            v = SHORT[vowel]
             if last and last_in_phrase and verse_end:
                 out.append((v + "ː", False))            # verse end: the rhyme vowel is said long
             elif last and last_in_phrase and verse_end is False:
@@ -255,7 +300,10 @@ def word_phones(word, first_in_phrase, last_in_phrase, verse_end=None):
                 pass                                    # pausal: final short vowel dropped
             else:
                 out.append((v, last))
-        i += 1
+    if ALLAH.fullmatch(bare):                           # the dark l of الله, light after i: بِاللَه
+        k = next(k for k, (p, _) in enumerate(out) if p == "aː")
+        if k < 3 or out[k - 3][0] != "i":
+            out[k - 1] = ("lˤ", False)
     return out, wasl
 
 
@@ -323,7 +371,7 @@ def phonemize(text, diacritized=None, poetry=False):
                 elif prev[-1][1]:
                     prev[-1] = (last, False)               # the case vowel carries the liaison: no longer optional
         for j in range(1, len(pw)):
-            if strip_marks(words[j]) == "الله" and pw[j - 1][0] and pw[j - 1][0][-1][0] == "i":
+            if strip_marks(words[j]) in ("الله", "اللهم") and pw[j - 1][0] and pw[j - 1][0][-1][0] == "i":
                 pw[j][0] = [("l" if p == "lˤ" else p, o) for p, o in pw[j][0]]
         for j, (seq, _) in enumerate(pw):
             if not seq:
