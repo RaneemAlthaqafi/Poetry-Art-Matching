@@ -2,7 +2,7 @@ import { Check, ChevronDown, CloudRain, Copy, Download, Eye, Film, Flame, Image 
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ambience } from '../ambience'
-import { api, parseVerses, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
+import { api, mark, parseVerses, type Painting, type Poem, type Segment, type VoiceSettings } from '../api'
 import { LetterDraft, sealLetter, type Letter } from '../gift/letter'
 import { judge, NOBODY, type Recipient } from '../gift/recipient'
 import { GiftPreview } from './GiftPreview'
@@ -56,6 +56,7 @@ export function GiftDialog({
   onClose: () => void
 }) {
   const own = !given
+  useEffect(() => mark('gift-open'), [])
   // the phone has its own arrangement of the same gift: one question at a time, the rest folded
   const [phone] = useState(() => matchMedia('(max-width: 1023px)').matches)
   // to whom: free words in a private letter; in public a first name alone or a handle (the same
@@ -681,18 +682,19 @@ function LetterPanel({
     if (!link) return
     await navigator.clipboard.writeText(link)
     setCopied(true)
+    mark('gift-sent')
   }
   // your voice travels beside the link as a file (it is never uploaded): one share on a phone
   const voiceFile = take ? new File([take.blob], `إلقائي.${take.blob.type.includes('mp4') ? 'm4a' : 'webm'}`, { type: take.blob.type }) : null
   const canShareVoice = !!voiceFile && !!navigator.canShare?.({ files: [voiceFile] })
   const shareWithVoice = () =>
-    link && voiceFile && navigator.share({ files: [voiceFile], title: 'رسالة', text: `${note}\n${link}` }).catch(() => {})
+    link && voiceFile && navigator.share({ files: [voiceFile], title: 'رسالة', text: `${note}\n${link}` }).then(() => mark('gift-sent'), () => {})
   const voiceUrl = useMemo(() => (take ? URL.createObjectURL(take.blob) : null), [take])
   useEffect(() => () => {
     if (voiceUrl) URL.revokeObjectURL(voiceUrl)
   }, [voiceUrl])
   const subject = verses.length && poem.title ? `رسالة: ${poem.title}` : 'رسالة'
-  const share = () => link && navigator.share?.({ title: subject, text: note, url: link }).catch(() => {})
+  const share = () => link && navigator.share?.({ title: subject, text: note, url: link }).then(() => mark('gift-sent'), () => {})
 
   // -- hung in public as well, only when the sender says so ----------------------------------------
   const [pubVoice, setPubVoice] = useState(true)
@@ -884,10 +886,10 @@ function LetterPanel({
               <Eye size={14} /> عاينها
             </a>
           )}
-          <a href={link ? `https://wa.me/?text=${encodeURIComponent(`${note}\n${link}`)}` : undefined} target="_blank" rel="noreferrer" className={btn}>
+          <a href={link ? `https://wa.me/?text=${encodeURIComponent(`${note}\n${link}`)}` : undefined} onClick={() => link && mark('gift-sent')} target="_blank" rel="noreferrer" className={btn}>
             <MessageCircle size={14} /> واتساب
           </a>
-          <a href={link ? `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${note}\n\n${link}${from.trim() ? `\n\n${from.trim()}` : ''}`)}` : undefined} className={btn}>
+          <a href={link ? `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${note}\n\n${link}${from.trim() ? `\n\n${from.trim()}` : ''}`)}` : undefined} onClick={() => link && mark('gift-sent')} className={btn}>
             <Mail size={14} /> بريد
           </a>
         </div>
@@ -1082,7 +1084,7 @@ function VideoPanel({
   const fileName = `${verses.length ? poem.title : painting?.title_ar || painting?.title || 'إهداء'}-${format.id}`.replace(/[\\/:*?"<>|]/g, '')
   const file = video ? new File([video.blob], `${fileName}.${video.ext}`, { type: video.blob.type }) : null
   const canShareFile = !!file && !!navigator.canShare?.({ files: [file] })
-  const share = () => file && navigator.share({ files: [file], title: verses.length ? poem.title : 'إهداء' }).catch(() => {})
+  const share = () => file && navigator.share({ files: [file], title: verses.length ? poem.title : 'إهداء' }).then(() => mark('gift-sent'), () => {})
 
   return (
     <div className="mt-5">
@@ -1144,7 +1146,7 @@ function VideoPanel({
                 <Share2 size={15} /> شارك المقطع
               </button>
             )}
-            <a href={video.url} download={`${fileName}.${video.ext}`} className={canShareFile ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
+            <a href={video.url} download={`${fileName}.${video.ext}`} onClick={() => mark('gift-sent')} className={canShareFile ? 'btn-ghost !py-2 text-sm' : 'btn-gold !py-2 text-sm'}>
               <Download size={15} /> حفظ المقطع
             </a>
             <button onClick={make} className="btn-ghost !py-2 text-sm">

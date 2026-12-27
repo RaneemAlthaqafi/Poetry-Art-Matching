@@ -1,11 +1,14 @@
 """Multilingual text embeddings (default Qwen/Qwen3-Embedding-0.6B: Apache-2.0, Arabic, CPU-friendly)."""
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import queue
 import threading
 from concurrent.futures import Future
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -123,4 +126,28 @@ def embed_query(text: str, raw_poem: bool = False) -> np.ndarray:
 @lru_cache(maxsize=512)   # a poem is embedded once per match, and again when it is matched anew
 def _embed_query(text: str, raw_poem: bool) -> np.ndarray:
     q = _query_text(text, TASK_RAW_POEM if raw_poem else TASK_READING)
+    f = _kept(q)
+    if f.exists():
+        try:
+            return np.load(f)
+        except (OSError, ValueError, EOFError):   # a damaged file: embed it again
+            pass
     return np.asarray(_encode([q])[0], dtype=np.float32)
+
+
+def _kept(q: str) -> Path:
+    s = get_settings()
+    return s.cache_dir / "embeds" / (hashlib.sha256(f"{s.embed_model}|{q}".encode()).hexdigest()[:24] + ".npy")
+
+
+def keep(text: str, raw_poem: bool = False) -> None:
+    """Embed a text and keep its vector on disk (4 KB), for every worker and after a restart. Only for
+    library poems prepared ahead (ready.py): what a visitor writes is never kept here."""
+    v = embed_query(text, raw_poem)
+    f = _kept(_query_text(_head(text) if raw_poem else text, TASK_RAW_POEM if raw_poem else TASK_READING))
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f"{f.stem}.{os.getpid()}-{threading.get_ident()}.tmp")
+        with tmp.open("wb") as out:
+            np.save(out, v)
+        tmp.replace(f)

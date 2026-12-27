@@ -25,7 +25,7 @@
   .tile.now { grid-column:1 / -1 }
   .tile span { display:block; color:var(--dim); font-size:14px }
   .grid { display:grid; gap:14px; margin-bottom:14px }
-  @media (min-width:760px) { .tiles { grid-template-columns:repeat(5,1fr) } .tile.now { grid-column:auto } .grid.two { grid-template-columns:1fr 1fr } }
+  @media (min-width:760px) { .tiles { grid-template-columns:repeat(4,1fr) } .tile.now { grid-column:auto } .grid.two { grid-template-columns:1fr 1fr } }
   .chart { position:relative }
   .chart svg { display:block; width:100%; height:150px; overflow:visible }
   .chart rect.bar { fill:var(--gold) } .chart g:hover rect.bar { fill:#e8cc93 }
@@ -106,7 +106,7 @@ function draw(d) {
   $('at').textContent = 'آخر تحديث ' + d.at
   const t = d.t, y = d.y || {}
   const tile = (label, n, was, cls) => { const c = el('div', 'card tile ' + (cls || '')); c.append(el('b', '', ar(n)), el('span', '', label)); if (was != null) c.append(el('span', 'muted', 'أمس ' + ar(was))); return c }
-  fill($('tiles'), [tile('على الموقع الآن', d.now, null, 'now'), tile('زوار اليوم', t.visitors, y.visitors), tile('حصلوا على لوحة', t.picked, y.picked), tile('استمعوا للإلقاء', t.listened, y.listened), tile('إهداءات عامة', t.published, y.published)])
+  fill($('tiles'), [tile('على الموقع الآن', d.now, null, 'now'), tile('زوار اليوم', t.visitors, y.visitors), tile('حصلوا على لوحة', t.picked, y.picked), tile('استمعوا للإلقاء', t.listened, y.listened), tile('أرسلوا هدية خاصة', t.gifted, y.gifted), tile('فتحوا هدية وصلتهم', t.letters, y.letters), tile('إهداءات عامة', t.published, y.published)])
   const bad = []
   if (t.errors) bad.push('⚠ ' + ar(t.errors) + ' طلب فشل من الخادم اليوم')
   if (t.limited) bad.push('⚠ ' + ar(t.limited) + ' طلب رُفض لكثرة الطلبات اليوم')
@@ -142,8 +142,8 @@ function draw(d) {
     box.append(who, ul); return box
   }) : [el('p', 'muted', 'لا زيارات مسجلة بعد.')])
 
-  const head = el('tr'); ['اليوم', 'زوار', 'حصلوا على لوحة', 'استمعوا', 'إهداءات عامة', 'أخطاء'].forEach(x => head.append(el('th', '', x)))
-  fill($('days'), [head, ...d.days.slice().reverse().map(x => { const tr = el('tr'); [x.day, ar(x.visitors), ar(x.picked), ar(x.listened), ar(x.published), ar(x.errors)].forEach(c => tr.append(el('td', '', c))); return tr })])
+  const head = el('tr'); ['اليوم', 'زوار', 'حصلوا على لوحة', 'استمعوا', 'فتحوا نافذة الإهداء', 'أرسلوا هدية', 'فتحوا هدية', 'إهداءات عامة', 'أخطاء'].forEach(x => head.append(el('th', '', x)))
+  fill($('days'), [head, ...d.days.slice().reverse().map(x => { const tr = el('tr'); [x.day, ar(x.visitors), ar(x.picked), ar(x.listened), ar(x.gift_open), ar(x.gifted), ar(x.letters), ar(x.published), ar(x.errors)].forEach(c => tr.append(el('td', '', c))); return tr })])
 }
 
 function start() { clearInterval(timer); load(); timer = setInterval(() => { if (!document.hidden) load() }, 15000) }

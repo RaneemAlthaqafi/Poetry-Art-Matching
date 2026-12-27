@@ -31,6 +31,9 @@ SESSION_GAP = 30 * 60
 
 BOT = re.compile(r"bot|crawl|spider|slurp|facebookexternalhit|preview|whatsapp/|curl|wget|python|go-http|"
                  r"headless|scan|monitor|httpclient|okhttp|java/|libwww|axios|node-fetch|^-?$", re.I)
+# a desktop Chrome that tells its full build number (Chrome/117.0.5938.132): browsers stopped doing that
+# in 2023 (they say 117.0.0.0), and scanners that render the page still copy the old form
+FAKE = re.compile(r"^(?!.*(?:Mobile|Android|Electron)).*Chrome/\d+\.0\.[1-9]\d*\.\d", re.I)
 PROBE = re.compile(r"\.(php|env|git|asp|aspx|jsp|cgi|sql|bak|xml|txt)\b|/wp-|/\.|/cgi-bin|/admin|/vendor|/actuator", re.I)
 STATIC = re.compile(r"^/(assets/|favicon|og\.png|apple-touch|robots|stats/|api/paintings/[^/]+/(w\d+\.webp|image\.jpg)|api/audio/)")
 MOBILE = re.compile(r"Mobile|iPhone|Android|iPad", re.I)
@@ -40,7 +43,10 @@ HOSTS = [("linkedin", "لينكدإن"), ("lnkd.in", "لينكدإن"), ("t.co",
          ("google", "قوقل"), ("bing", "بنق"), ("instagram", "إنستقرام"), ("facebook", "فيسبوك"), ("snapchat", "سناب شات"),
          ("tiktok", "تيك توك"), ("t.me", "تيليقرام"), ("telegram", "تيليقرام"), ("github", "قيت هب"), ("huggingface", "هقنق فيس")]
 
+OPENS = ("open", "open_wall", "open_ded")
+
 events: deque = deque(maxlen=400_000)   # (ts, visitor, kind, arg, source, mobile, status)
+from_wall: dict[str, float] = {}        # visitor -> when they last opened one public dedication or gift
 lock = threading.Lock()
 titles: dict[str, str] = {}
 
@@ -71,8 +77,14 @@ def classify(method: str, path: str):
             return "open_wall", ""
         return ("open", "") if path == "/" else None
     p = path[5:]
-    if p in ("status", "eras", "meters", "samples") or p.startswith("paintings/") or p.startswith("admin/"):
+    if p in ("status", "eras", "meters", "samples") or p.startswith("admin/"):
         return "js", ""                       # proof that a real browser ran the page, nothing more
+    if p.startswith("paintings/"):
+        return "letter", ""                   # one painting by its id: a gift's link was opened (see take)
+    if p.startswith("letters/"):              # the id says nothing of the gift, only that two lines are about one
+        return {"GET": "letter", "PUT": "wrote"}.get(method, "js"), p[8:]
+    if p in ("did/gift-open", "did/gift-sent"):
+        return p[4:].replace("-", "_"), ""
     if p == "poems/search":
         return "search", ""
     if p == "poems/random":
@@ -96,8 +108,8 @@ def classify(method: str, path: str):
             return "report", ""
         if p.endswith("/voice"):
             return ("voice_up", "") if method == "PUT" else ("voice_play", "")
-        return ("unpublish", "") if method == "DELETE" else ("js", "")
-    return "js", ""
+        return ("unpublish", "") if method == "DELETE" else ("one_ded", "")
+    return None                               # not an address of this site: someone trying doors
 
 
 def take(line: str):
@@ -107,14 +119,25 @@ def take(line: str):
     except (ValueError, KeyError, TypeError):
         return
     ua, path = r.get("u", ""), r.get("p", "")
-    if BOT.search(ua) or PROBE.search(path) or STATIC.match(path):
+    if BOT.search(ua) or FAKE.search(ua) or PROBE.search(path) or STATIC.match(path):
         return
     what = classify(r.get("m", "GET"), path)
     if not what:
         return
     day = datetime.fromtimestamp(ts, TZ).strftime("%Y-%m-%d")
-    events.append((ts, visitor_id(day, r.get("ip", ""), ua), what[0], what[1],
-                   source_of(r.get("r", ""), ua), bool(MOBILE.search(ua)), int(r.get("s") or 0)))
+    vid, kind = visitor_id(day, r.get("ip", ""), ua), what[0]
+    status = int(r.get("s") or 0)
+    if kind == "letter" and what[1]:          # a gift asks for its painting right after, as a dedication does
+        from_wall[vid] = ts
+        if status >= 400:
+            kind = "js"
+    elif kind == "one_ded":                     # a public dedication asks for its painting right after
+        from_wall[vid] = ts
+        kind = "js"
+    elif kind == "letter" and ts - from_wall.get(vid, 0) < 15:
+        kind = "js"
+    events.append((ts, vid, kind, what[1],
+                   source_of(r.get("r", ""), ua), bool(MOBILE.search(ua)), status))
 
 
 def follow():
@@ -159,17 +182,31 @@ def title_of(pid: str) -> str:
 
 LABEL = {"open": "فتح الموقع", "open_wall": "فتح صفحة الإهداءات", "open_ded": "فتح إهداء منشور", "search": "بحث عن قصيدة",
          "random": "طلب قصيدة عشوائية", "poem": "اختار قصيدة", "poet": "تصفح قصائد شاعر", "match": "حصل على لوحة",
+         "letter": "فتح هدية وصلته أو عاينها", "gift_open": "فتح نافذة الإهداء", "gift_sent": "أرسل هدية خاصة",
          "listen": "استمع للإلقاء", "voice_up": "رفع رسالة بصوته", "voice_play": "استمع لرسالة صوتية",
          "wall": "تصفح الإهداءات", "publish": "نشر إهداء عام", "unpublish": "حذف إهداءه", "report": "أبلغ عن إهداء"}
 
 
+def real_visitors(evs) -> set:
+    """Those who did something, or whose browser opened the page and ran it. A page that never ran is a
+    link preview or a bot, and a lone API call without a page is a script."""
+    opened = {e[1] for e in evs if e[2] in OPENS}
+    return {e[1] for e in evs if e[2] not in OPENS and (e[2] != "js" or e[1] in opened)}
+
+
 def day_summary(evs) -> dict:
-    """Counts for one day's events (real visitors only: their browser ran the page)."""
-    real = {e[1] for e in evs if e[2] != "open" and e[2] != "open_wall" and e[2] != "open_ded"}
+    """Counts for one day's events (real visitors only)."""
+    real = real_visitors(evs)
     evs = [e for e in evs if e[1] in real]
     who = lambda kind: len({e[1] for e in evs if e[2] == kind})
     n = lambda kind: sum(1 for e in evs if e[2] == kind)
-    return {"visitors": len(real), "picked": who("match"), "matches": n("match"), "listened": who("listen"),
+    # a gift opened by someone who did not write it. An old long link has no id: there, by someone who
+    # had not been choosing a painting that day
+    wrote = {(e[1], e[3]) for e in evs if e[2] == "wrote"}
+    chose = {e[1] for e in evs if e[2] in ("match", "wrote")}
+    got = {e[1] for e in evs if e[2] == "letter" and ((e[1], e[3]) not in wrote if e[3] else e[1] not in chose)}
+    return {"visitors": len(real), "gifted": who("gift_sent"), "gift_open": who("gift_open"),
+            "letters": len(got), "picked": len({e[1] for e in evs if e[2] == "match" and e[6] < 400}), "matches": n("match"), "listened": who("listen"),
             "published": n("publish"), "voices": n("voice_up"), "wall": who("wall") or who("open_wall"),
             "errors": sum(1 for e in evs if e[6] >= 500), "limited": sum(1 for e in evs if e[6] == 429)}
 
@@ -199,7 +236,7 @@ def report() -> dict:
     kept = keep_days()
     with lock:
         evs = [e for e in events if e[0] > now - 48 * 3600]
-    real = {e[1] for e in evs if e[2] not in ("open", "open_wall", "open_ded")}
+    real = real_visitors(evs)
     evs = [e for e in evs if e[1] in real]
     day_of = lambda ts: datetime.fromtimestamp(ts, TZ).strftime("%Y-%m-%d")
     todays = [e for e in evs if day_of(e[0]) == today]
@@ -238,7 +275,7 @@ def report() -> dict:
             visits.append(v)
         v["last"] = ts
         v["source"] = v["source"] or src
-        if kind == "js":
+        if kind in ("js", "wrote"):
             continue
         label = LABEL[kind]
         if kind == "poem":
@@ -248,6 +285,8 @@ def report() -> dict:
             label += " (خطأ من الخادم)"
         elif status == 429:
             label += " (رُفض لكثرة الطلبات)"
+        elif status == 499:                   # nginx: the visitor left before the answer
+            label = {"match": "انتظر اللوحة ثم ترك"}.get(kind, label + " (ترك قبل أن يكتمل)")
         if v["steps"] and v["steps"][-1]["label"] == label:
             v["steps"][-1]["n"] += 1
         else:

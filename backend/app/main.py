@@ -40,6 +40,8 @@ def _warm_up():
         from .tts.recitation import get_reciter
         get_reciter()._load()
         log.info("warm-up done")
+        from .matching import ready
+        ready.start(_surprise)
     except Exception as e:  # noqa: BLE001 - warm-up is best effort
         log.warning("warm-up skipped: %s", e)
 
@@ -116,9 +118,21 @@ def poet_poems(poet_id: int, page: int = Query(1, ge=1, le=1000)):
     return _lib().poet_poems(poet_id, page)
 
 
+def _surprise():
+    """A random poem to prepare ahead (matching/ready.py): its id and the text /api/match will see."""
+    p = _lib().random_poem()
+    text = _poem_text(p["verses"], None) if p else ""
+    return None if not text or mentions_prophet(text, title=p["title"]) else (p["id"], text)
+
+
 @app.get("/api/poems/random")
 def random_poem(era_id: int | None = None, meter: str | None = None):
-    poem = _lib().random_poem(era_id, meter)
+    poem = None
+    if era_id is None and meter is None:        # one whose painting is ready, so nobody waits for it
+        from .matching import ready
+        pid = ready.pick()
+        poem = _lib().poem(pid) if pid is not None else None
+    poem = poem or _lib().random_poem(era_id, meter)
     if poem is None:
         raise HTTPException(404, {"code": "not_found", "message": "لا توجد قصيدة بهذه الشروط"})
     return with_recordings(poem)

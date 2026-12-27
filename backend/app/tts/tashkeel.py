@@ -9,6 +9,7 @@ The result goes to the phonemizer only. The text on the page is never changed.
 """
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 
@@ -55,14 +56,21 @@ def tag_of(marks: set) -> int:
     return TAG_ID[marks]
 
 
+def _foreign(c: str) -> bool:
+    """A letter the model does not know (گ, پ, چ): its marks stay on it, untouched."""
+    return c.isalpha() and c not in LETTER_ID and c != "ـ"
+
+
 def read(half: str) -> list[list]:
     """[position in the text, letter, marks] for each letter; [None, " ", {}] between words."""
-    out = []
+    out, foreign = [], False
     for k, c in enumerate(half):
+        if c not in MARKS and c != "ـ":
+            foreign = _foreign(c)
         if c in LETTER_ID and c != " ":
             out.append([k, c, set()])
         elif c in MARKS:                                         # some sources put a space before it: "غُصَّة ٍ"
-            if out:
+            if out and not foreign:
                 out[-1 if out[-1][0] is not None else -2][2].add(c)
         elif c != "ـ" and out and out[-1][0] is not None:
             out.append([None, " ", set()])
@@ -148,8 +156,28 @@ def _agree_on_rhyme(verses, scores):
             scores[v][-1] += RHYME_WEIGHT * votes / len(group)
 
 
+def _pieces(half: str) -> list[str]:
+    """A very long line in parts the model can read, cut between words."""
+    out = [""]
+    for w in re.findall(r"\S+\s*|\s+", half):
+        if out[-1] and len(out[-1]) + len(w) > MAX_LEN:
+            out.append("")
+        out[-1] += w
+    return out
+
+
 def restore(verses: list[list[str]], batch: int = 8) -> list[list[str]]:
     """The same verses and halves, letter for letter, with the missing marks filled in."""
+    if any(sum(map(len, v)) > MAX_LEN for v in verses):
+        whole = [v if sum(map(len, v)) <= MAX_LEN else None for v in verses]
+        done = iter(_restore([v for v in whole if v is not None], batch))
+        return [next(done) if v is not None else
+                ["".join(r[0] for r in _restore([[p] for p in _pieces(h)], batch)) for h in verses[i]]
+                for i, v in enumerate(whole)]
+    return _restore(verses, batch)
+
+
+def _restore(verses: list[list[str]], batch: int) -> list[list[str]]:
     read_verses = [[read(h) for h in v] for v in verses]
     coded = [encode([h for h in v if h]) for v in read_verses]
     scores: list = [None] * len(verses)
@@ -189,4 +217,11 @@ def _write(text: str, letters: list[list], scores) -> str:
             marks[k] = TAGS[max(WITH_SHADDA, key=lambda tag: scores[t][tag])]
         else:
             marks[k] = TAGS[int(scores[t].argmax())]
-    return "".join(c + marks.get(k, "") for k, c in enumerate(text) if c not in MARKS)
+    out, foreign = [], False
+    for k, c in enumerate(text):
+        if c not in MARKS:
+            foreign = _foreign(c) or (foreign and c == "ـ")
+            out.append(c + marks.get(k, ""))
+        elif foreign:
+            out.append(c)
+    return "".join(out)

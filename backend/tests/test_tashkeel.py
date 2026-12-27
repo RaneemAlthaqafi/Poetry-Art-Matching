@@ -72,3 +72,14 @@ def test_careful_spelling_is_left_as_it_is():
 def test_the_verses_of_a_poem_agree_on_the_rhyme():
     poem = MUALLAQA[:2] + [[af.strip_marks(h) for h in MUALLAQA[0]]]
     assert tashkeel.restore(poem)[2][1].endswith("ل" + af.KASRA)
+
+
+def test_a_very_long_line_is_vowelled_too():
+    half = "قفا نبك من ذكرى حبيب ومنزل " * 30
+    [[out]] = tashkeel.restore([[half]])
+    assert "".join(c for c in out if c not in af.MARKS) == half and sum(c in af.MARKS for c in out) > len(half) / 3
+
+
+def test_marks_stay_on_letters_the_model_does_not_know():
+    [[out]] = tashkeel.restore([["گُلِ پَرِی"]])
+    assert out.startswith("گُلِ") and "پَرِ" in out
