@@ -9,7 +9,6 @@ from app.poetry.arabic import normalize  # noqa: E402
 from app.poetry.build_library import _death_year, _verses, build, pack, unpack  # noqa: E402
 from app.poetry.library import Library  # noqa: E402
 from app.poetry.reverence import mentions_prophet  # noqa: E402
-from app.tts.recitation import diacritic_ratio  # noqa: E402
 
 
 def test_normalize_folds_diacritics_and_letter_forms():
@@ -72,11 +71,6 @@ def test_extract_json_ignores_thought_block():
 def test_reading_to_text_skips_empty_fields():
     t = reading_to_text({"scene_ar": "", "scene_en": "A night sea", "mood": ["حزين"], "time": ""})
     assert t == "الجو: حزين\nScene: A night sea"
-
-
-def test_diacritic_ratio():
-    assert diacritic_ratio("وَلَيلٍ كَمَوجِ البَحرِ") > 0.45
-    assert diacritic_ratio("وليل كموج البحر") == 0
 
 
 def test_segment_finds_pauses():

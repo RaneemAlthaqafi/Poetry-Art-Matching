@@ -5,8 +5,8 @@ the pieces are joined with short pauses: a breath between the two halves of a ve
 between verses. The start and end of every piece is returned so the page can highlight the verse
 being recited.
 
-Classical poems in the library are often fully vowelled. Such text is passed to the phonemizer as is, because
-the CATT diacritizer is weakest on classical poetry; unvowelled text goes through CATT.
+Most poems in the library are vowelled in part. The marks that are written are said as written, and the
+letters left bare get theirs from tashkeel.py, for the voice only: the page keeps the poem as it is.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from ..config import get_settings
 from .tiny_voca_ar import arabic_frontend as af
 from .tiny_voca_ar import text as tv_text
 from .tiny_voca_ar.numbers import expand_numbers
+from .tashkeel import restore
 from .timing import segment
 
 log = logging.getLogger(__name__)
@@ -32,25 +33,15 @@ log = logging.getLogger(__name__)
 SAMPLE_RATE = 24000
 MAX_TOKENS = 480                    # model limit is 512, keep a margin
 VERSE_PAUSE = 0.95                  # seconds of silence between verses
-_ARABIC_LETTER = range(0x0621, 0x064B)
-
-
-def diacritic_ratio(text: str) -> float:
-    letters = sum(1 for c in text if ord(c) in _ARABIC_LETTER)
-    marks = sum(1 for c in text if c in af.MARKS)
-    return marks / letters if letters else 0.0
 
 
 def _phonemize(text: str) -> tuple[list[int], list[int]]:
-    """text -> (token ids, stress). Same mapping as tiny_voca_ar.text.phonemize, but vowelled text
-    skips the diacritizer. The last word keeps its vowel as written."""
-    text = expand_numbers(text)
+    """vowelled text -> (token ids, stress). Same mapping as tiny_voca_ar.text.phonemize, without its
+    diacritizer. The last word keeps its vowel as written."""
     parts = af.split_phrases(text)
     if not parts:
         raise tv_text.NothingToPronounce(text)
-    phrases = [p for p, _ in parts]
-    diacritized = phrases if diacritic_ratio(text) >= 0.45 else tv_text._diacritized(phrases)
-    res = af.phonemize(text, diacritized, poetry=True)
+    res = af.phonemize(text, [p for p, _ in parts], poetry=True)
     symbols, stress = [], []
     for x in res.phones:
         if x.p == "^": s = tv_text.BOS
@@ -126,7 +117,7 @@ class Reciter:
         two halves joined by a short pause, the last word with its vowel as written. Returns (cache key,
         segments); the WAV is at audio_path(key)."""
         speed = speed or self.s.tts_speed
-        key = hashlib.sha256(json.dumps([verses, speed, self.s.tts_pitch_range, "verse-5"],
+        key = hashlib.sha256(json.dumps([verses, speed, self.s.tts_pitch_range, "verse-6"],
                                         ensure_ascii=False).encode()).hexdigest()[:24]
         wav_path = self.audio_path(key)
         meta_path = wav_path.with_suffix(".json")
@@ -135,8 +126,8 @@ class Reciter:
             return key, [Segment(**d) for d in json.loads(meta_path.read_text("utf-8"))]
 
         pieces, segs, t = [np.zeros(int(0.3 * SAMPLE_RATE), np.float32)], [], 0.3
-        for vi, verse in enumerate(verses):
-            halves = [h.strip() for h in verse if h and h.strip()]
+        spoken = restore([[expand_numbers(h.strip()) for h in v if h and h.strip()] for v in verses])
+        for vi, halves in enumerate(spoken):
             if not halves:
                 continue
             try:
